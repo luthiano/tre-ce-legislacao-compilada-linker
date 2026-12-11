@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Testes Automatizados · Legislação Compilada do TRE-CE v1.0.0</title>
+    <style>
+      body { font-family: monospace; padding: 16px; background: #0f172a; color: #e2e8f0; }
+      .pass { color: #4ade80; }
+      .fail { color: #f87171; }
+      #sandbox { position: absolute; left: -9999px; width: 400px; height: 200px; }
+    </style>
+  </head>
+  <body>
+    <h1>Suíte de Testes · v1.0.0</h1>
+    <pre id="summary">Executando...</pre>
+    <ul id="results"></ul>
+    <div id="sandbox"></div>
+
+    <script type="module">
+      import {
+        ORIGINS,
+        buildLinkPayload,
+        buildNormLabel,
+        compareNormsDesc,
+        extractYearsFromQuery,
+        normalizeNumeroAbbreviation,
+        normalizeText,
+        sanitizeHttpsUrl,
+        searchNorms,
+      } from "../src/utils.js";
+      import {
+        YEAR_GROUPS,
+        buildOriginYearUrl,
+        fetchRecentNorms,
+        mergeNorms,
+        normalizeApiRecord,
+      } from "../src/api.js";
+      import { DEFAULT_TTL_MS, isCacheFresh, readCache, writeCache } from "../src/cache.js";
+      import {
+        injectedInsertLink,
+        injectedProbeEditor,
+        injectedReadSelection,
+      } from "../src/inserter.js";
+
+      const tests = [];
+      function test(name, fn) {
+        tests.push({ name, fn });
+      }
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || "Assertion failed");
+      }
+      function assertEqual(actual, expected, msg) {
+        if (actual !== expected) {
+          throw new Error(`${msg || "Mismatch"}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+        }
+      }
+
+      test("Rótulos SEI: Portarias (TRE-CE, CRE-CE e Conjunta sem sufixo), Resoluções e Provimentos", () => {
+        assertEqual(
+          buildNormLabel({ origin: ORIGINS.TRE_CE, numeroAno: "0312/2026" }),
+          "Portaria TRE-CE nº 312/2026"
+        );
+        assertEqual(
+          buildNormLabel({ origin: ORIGINS.CRE, numeroAno: "03/2026" }),
+          "Portaria CRE-CE nº 3/2026"
+        );
+        assertEqual(
+          buildNormLabel({
+            origin: ORIGINS.CONJUNTAS,
+            numeroAno: "16/2026",
+            titulo: "PORTARIA CONJUNTA Nº 16, DE 4 DE OUTUBRO DE 2026",
+          }),
+          "Portaria Conjunta nº 16/2026"
+        );
+        assertEqual(
+          buildNormLabel({
+            origin: ORIGINS.RESOLUCOES,
+            titulo: "RESOLUÇÃO Nº 1.049, DE 26 DE NOVEMBRO DE 2024",
+            fallbackYear: "2024",
+          }),
+          "Resolução TRE-CE nº 1.049/2024"
+        );
+        assertEqual(
+          buildNormLabel({
+            origin: ORIGINS.RESOLUCOES,
+            numero: "1042",
+            ano: "2024",
+          }),
+          "Resolução TRE-CE nº 1.042/2024"
+        );
+        assertEqual(
+          buildNormLabel({
+            origin: ORIGINS.TRE_CE,
+            numeroAno: "1000/2025",
+          }),
+          "Portaria TRE-CE nº 1.000/2025"
+        );
+        assertEqual(
+          buildNormLabel({
+            origin: ORIGINS.PROVIMENTOS,
+            titulo: "PROVIMENTO CRE-CE Nº 6, DE 11 DE JUNHO DE 2026",
+            fallbackYear: "2026",
+          }),
+          "Provimento CRE-CE nº 6/2026"
+        );
+      });
+
+      test("Busca por texto selecionado no editor (Portaria, Conjunta, Resolução e Provimento)", () => {
+        const sample = [
+          normalizeApiRecord(
+            {
+              numeroAno: "10/2026",
+              numOrdenavel: "2026/00000010",
+              titulo: "PORTARIA Nº 10, DE 5 DE JANEIRO DE 2026",
+              ementa: "Designa comissão.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-10",
+            },
+            ORIGINS.TRE_CE
+          ),
+          normalizeApiRecord(
+            {
+              numeroAno: "16/2026",
+              numOrdenavel: "2026/00000016",
+              titulo: "PORTARIA CONJUNTA Nº 16, DE 10 DE SETEMBRO DE 2026",
+              ementa: "Recesso.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/portaria-conjunta/2026/pc-16",
+            },
+            ORIGINS.CONJUNTAS
+          ),
+          normalizeApiRecord(
+            {
+              titulo: "RESOLUÇÃO Nº 1.049, DE 26 DE NOVEMBRO DE 2024",
+              descricao: "Política de Equidade Racial no âmbito da Justiça Eleitoral do Ceará.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024/resolucao-1049",
+            },
+            ORIGINS.RESOLUCOES,
+            { fallbackYear: "2024" }
+          ),
+          normalizeApiRecord(
+            {
+              titulo: "PROVIMENTO CRE-CE Nº 5, DE 15 DE DEZEMBRO DE 2025",
+              descricao: "Inspeções de Ciclo do primeiro semestre de 2026.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/provimento-cre/2025/provimento-5",
+            },
+            ORIGINS.PROVIMENTOS,
+            { fallbackYear: "2025" }
+          ),
+        ];
+
+        const qPort = searchNorms(sample, { query: "Portaria TRE-CE nº 10/2026" });
+        assertEqual(qPort.total, 1);
+        assertEqual(qPort.items[0].rotulo, "Portaria TRE-CE nº 10/2026");
+
+        const qConj = searchNorms(sample, { query: "Portaria Conjunta nº 16/2026" });
+        assertEqual(qConj.total, 1);
+        assertEqual(qConj.items[0].rotulo, "Portaria Conjunta nº 16/2026");
+
+        const qRes = searchNorms(sample, { query: "Resolução nº 1.049/2024" });
+        assertEqual(qRes.total, 1);
+        assertEqual(qRes.items[0].rotulo, "Resolução TRE-CE nº 1.049/2024");
+
+        const qResNoDot = searchNorms(sample, { query: "1049/2024" });
+        assertEqual(qResNoDot.total, 1);
+        assertEqual(qResNoDot.items[0].rotulo, "Resolução TRE-CE nº 1.049/2024");
+
+        const qProv = searchNorms(sample, { query: "Provimento CRE/CE nº 5/2025" });
+        assertEqual(qProv.total, 1);
+        assertEqual(qProv.items[0].rotulo, "Provimento CRE-CE nº 5/2025");
+
+        assertEqual(extractYearsFromQuery("Resolução nº 660, de 4 de abril de 2017").join(","), "2017");
+      });
+
+      test("Segurança: rejeita URLs não-https e escapa XSS em buildLinkPayload", () => {
+        assertEqual(sanitizeHttpsUrl("javascript:alert(1)"), null);
+        assertEqual(sanitizeHttpsUrl("http://apps.tre-ce.jus.br/doc"), null);
+        const xssOpen = "<" + "script>";
+        const xssClose = "<" + "/script>";
+        const payload = buildLinkPayload({
+          rotulo: `Portaria ${xssOpen}"10/2026"${xssClose}`,
+          url: "https://www.tre-ce.jus.br/norma?a=1&b=2",
+        });
+        assert(payload && !payload.html.includes(xssOpen), "XSS neutralizado");
+        assert(payload.html.includes("a=1&amp;b=2"), "URL escapada");
+      });
+
+      test("API multi-norma: Portarias + Resoluções + Provimentos com 404 e falha parcial", async () => {
+        assertEqual(
+          buildOriginYearUrl(ORIGINS.RESOLUCOES, "2024"),
+          "https://apps.tre-ce.jus.br/tre/api/get-docs/v1/resolucoes/2024"
+        );
+        assertEqual(
+          buildOriginYearUrl(ORIGINS.PROVIMENTOS, "2026"),
+          "https://apps.tre-ce.jus.br/tre/api/get-docs/v1/provimentos/2026"
+        );
+
+        const fakeFetch = async (url) => {
+          if (url.endsWith("/v1/portarias/anos")) return { ok: true, json: async () => ({ anos: ["2026"] }) };
+          if (url.endsWith("/v1/resolucoes/anos")) return { ok: true, json: async () => ({ anos: ["2024"] }) };
+          if (url.endsWith("/v1/provimentos/anos")) return { ok: true, json: async () => ({ anos: ["2026"] }) };
+          if (url.endsWith("/v1/portarias/cre/2026")) return { ok: false, status: 404 };
+          if (url.endsWith("/v1/portarias/tre-ce/2026")) {
+            return {
+              ok: true,
+              json: async () => ({
+                dados: [{ numeroAno: "10/2026", titulo: "PORTARIA Nº 10", ementa: "OK", url: "https://www.tre-ce.jus.br/p10" }],
+              }),
+            };
+          }
+          if (url.endsWith("/v1/portarias/conjuntas/2026")) {
+            return {
+              ok: true,
+              json: async () => ({
+                dados: [{ numeroAno: "16/2026", titulo: "PORTARIA CONJUNTA Nº 16", ementa: "OK", url: "https://www.tre-ce.jus.br/pc16" }],
+              }),
+            };
+          }
+          if (url.endsWith("/v1/resolucoes/2026")) {
+            return {
+              ok: true,
+              json: async () => ({
+                dados: [{ titulo: "RESOLUÇÃO Nº 1.134, DE 26 DE NOVEMBRO DE 2026", descricao: "Planejamento", url: "https://www.tre-ce.jus.br/r1134" }],
+              }),
+            };
+          }
+          if (url.endsWith("/v1/resolucoes/2025")) {
+            return {
+              ok: true,
+              json: async () => ({
+                dados: [{ titulo: "RESOLUÇÃO Nº 1.083, DE 24 DE OUTUBRO DE 2025", descricao: "Regulamento", url: "https://www.tre-ce.jus.br/r1083" }],
+              }),
+            };
+          }
+          if (url.endsWith("/v1/resolucoes/2024")) {
+            return {
+              ok: true,
+              json: async () => ({
+                dados: [{ titulo: "RESOLUÇÃO Nº 1.049, DE 26 DE NOVEMBRO DE 2024", descricao: "Equidade", url: "https://www.tre-ce.jus.br/r1049" }],
+              }),
+            };
+          }
+          if (url.endsWith("/v1/provimentos/2026")) {
+            return {
+              ok: true,
+              json: async () => ({
+                dados: [{ titulo: "PROVIMENTO CRE-CE Nº 6, DE 11 DE JUNHO DE 2026", descricao: "Inspeções", url: "https://www.tre-ce.jus.br/prov6" }],
+              }),
+            };
+          }
+          return { ok: false, status: 404 };
+        };
+
+        const res = await fetchRecentNorms({
+          recentCounts: { portarias: 1, resolucoes: 3, provimentos: 1 },
+          fetchImpl: fakeFetch,
+          timeoutMs: 2000,
+        });
+        assertEqual(res.failedRequests.length, 0);
+        assertEqual(res.items.length, 6);
+        assert(res.items.some((i) => i.rotulo === "Portaria Conjunta nº 16/2026"));
+        assert(res.items.some((i) => i.rotulo === "Resolução TRE-CE nº 1.083/2025"));
+        assert(res.items.some((i) => i.rotulo === "Resolução TRE-CE nº 1.049/2024"));
+        assert(res.items.some((i) => i.rotulo === "Provimento CRE-CE nº 6/2026"));
+        assertEqual(mergeNorms(res.items, res.items).length, 6);
+      });
+
+      test("Cache v4: persistência multi-grupo e TTL 24h", async () => {
+        const mem = {};
+        const mockStorage = {
+          async get(k) { return { [k]: mem[k] }; },
+          async set(obj) { Object.assign(mem, obj); },
+        };
+        const now = 1_700_000_000_000;
+        const item = normalizeApiRecord(
+          { titulo: "RESOLUÇÃO Nº 1.049, DE 26 DE NOVEMBRO DE 2024", descricao: "Equidade", url: "https://www.tre-ce.jus.br/r1049" },
+          ORIGINS.RESOLUCOES,
+          { fallbackYear: "2024" }
+        );
+
+        await writeCache([item], {
+          updatedAt: now,
+          availableYearsByGroup: { portarias: ["2026"], resolucoes: ["2024", "2023"], provimentos: ["2026"] },
+          loadedYearsByGroup: { portarias: ["2026"], resolucoes: ["2024"], provimentos: ["2026"] },
+          storage: mockStorage,
+        });
+        const loaded = await readCache(mockStorage);
+        assertEqual(loaded.items.length, 1);
+        assertEqual(loaded.items[0].rotulo, "Resolução TRE-CE nº 1.049/2024");
+        assertEqual(loaded.availableYearsByGroup.resolucoes.join(","), "2024,2023");
+        assertEqual(isCacheFresh(loaded, { now: now + DEFAULT_TTL_MS - 1000 }), true);
+        assertEqual(isCacheFresh(loaded, { now: now + DEFAULT_TTL_MS + 1000 }), false);
+      });
+
+      test("SEI 5 (CKEditor 5 Multi-Root): leitura de seleção e inserção via model.change sem foco visual", () => {
+        const sandbox = document.getElementById("sandbox");
+        const ckEl = document.createElement("div");
+        ckEl.className = "ck-editor__editable";
+        ckEl.contentEditable = "true";
+
+        let insertedNode = null;
+        let viewFocused = false;
+        ckEl.ckeditorInstance = {
+          model: {
+            document: {
+              selection: {
+                isCollapsed: false,
+                getFirstRange() {
+                  return {
+                    getItems() {
+                      return [{ is: (t) => t === "$textProxy", data: "Portaria TRE-CE nº 10/2026" }];
+                    },
+                  };
+                },
+              },
+            },
+            schema: {
+              checkAttribute(el, attr) {
+                return el === "$text" && attr === "linkHref";
+              },
+            },
+            change(cb) {
+              cb({
+                createText(text, attrs) {
+                  return { text, attrs };
+                },
+              });
+            },
+            insertContent(node) {
+              insertedNode = node;
+              return { end: {} };
+            },
+          },
+          editing: {
+            view: {
+              focus() { viewFocused = true; },
+            },
+          },
+        };
+        sandbox.appendChild(ckEl);
+
+        const read = injectedReadSelection();
+        assertEqual(read.source, "ckeditor5");
+        assertEqual(read.text, "Portaria TRE-CE nº 10/2026");
+
+        const probe = injectedProbeEditor();
+        assertEqual(probe.score, 100);
+
+        const ins = injectedInsertLink("Portaria TRE-CE nº 10/2026", "https://www.tre-ce.jus.br/p10");
+        assertEqual(ins.inserted, true);
+        assertEqual(ins.target, "ckeditor5");
+        assertEqual(insertedNode.text, "Portaria TRE-CE nº 10/2026");
+        assertEqual(insertedNode.attrs.linkHref, "https://www.tre-ce.jus.br/p10");
+        assertEqual(viewFocused, true);
+
+        ckEl.remove();
+      });
+
+      test("SEI 4 (CKEditor 4): leitura de seleção e inserção via CKEDITOR.instances", () => {
+        let receivedHtml = "";
+        window.CKEDITOR = {
+          currentInstance: {
+            readOnly: false,
+            focusManager: { hasFocus: false },
+            focus() {},
+            getSelection() {
+              return { getSelectedText: () => "Portaria Conjunta nº 16/2026" };
+            },
+            insertHtml(html) {
+              receivedHtml = html;
+            },
+          },
+          instances: {},
+        };
+        window.CKEDITOR.instances.txaEditor_1 = window.CKEDITOR.currentInstance;
+
+        const read = injectedReadSelection();
+        assertEqual(read.source, "ckeditor4");
+        assertEqual(read.text, "Portaria Conjunta nº 16/2026");
+
+        const ins = injectedInsertLink("Portaria Conjunta nº 16/2026", "https://www.tre-ce.jus.br/pc16");
+        assertEqual(ins.inserted, true);
+        assertEqual(ins.target, "ckeditor4");
+        assert(receivedHtml.includes('href="https://www.tre-ce.jus.br/pc16"'));
+        assert(receivedHtml.includes(">Portaria Conjunta nº 16/2026</a>"));
+
+        delete window.CKEDITOR;
+      });
+
+      test("Textarea e ContentEditable padrão: leitura de seleção e inserção", () => {
+        const sandbox = document.getElementById("sandbox");
+        const ta = document.createElement("textarea");
+        ta.value = "Conforme Portaria TRE-CE nº 10/2026.";
+        sandbox.appendChild(ta);
+        ta.focus();
+        ta.setSelectionRange(9, 35);
+
+        const read = injectedReadSelection();
+        assertEqual(read.source, "input");
+        assertEqual(read.text, "Portaria TRE-CE nº 10/2026");
+
+        const ins = injectedInsertLink("Portaria TRE-CE nº 10/2026", "https://www.tre-ce.jus.br/p10");
+        assertEqual(ins.inserted, true);
+        assert(ta.value.includes("Portaria TRE-CE nº 10/2026 (https://www.tre-ce.jus.br/p10)"));
+        ta.remove();
+      });
+
+      test("Word Online / Google Docs: captura não destrutiva de seleção via evento copy", () => {
+        const sandbox = document.getElementById("sandbox");
+        const fakeWord = document.createElement("div");
+        fakeWord.id = "WACViewPanel";
+        sandbox.appendChild(fakeWord);
+
+        const onCopy = (evt) => {
+          evt.preventDefault();
+          evt.clipboardData.setData("text/plain", "Resolução TRE-CE nº 1049/2024");
+        };
+        document.addEventListener("copy", onCopy, true);
+        try {
+          const read = injectedReadSelection();
+          assertEqual(read.source, "word-online");
+          assertEqual(read.text, "Resolução TRE-CE nº 1049/2024");
+        } finally {
+          document.removeEventListener("copy", onCopy, true);
+          fakeWord.remove();
+        }
+      });
+
+      test("Ponte SEI (__TRE_CE_LINKER_BRIDGE__): prioridade na leitura e inserção", () => {
+        let calledWith = null;
+        window.__TRE_CE_LINKER_BRIDGE__ = {
+          readSelection() {
+            return { text: "Portaria Conjunta nº 16/2026", source: "sei-ckeditor5", priority: 110 };
+          },
+          probe() {
+            return { score: 105, kind: "sei-ck5-selection" };
+          },
+          insertLink(label, url) {
+            calledWith = { label, url };
+            return { inserted: true, target: "sei-ckeditor5" };
+          },
+        };
+        try {
+          assertEqual(injectedReadSelection().text, "Portaria Conjunta nº 16/2026");
+          assertEqual(injectedProbeEditor().score, 105);
+          const r = injectedInsertLink("Portaria Conjunta nº 16/2026", "https://www.tre-ce.jus.br/pc16");
+          assertEqual(r.inserted, true);
+          assertEqual(calledWith.label, "Portaria Conjunta nº 16/2026");
+        } finally {
+          delete window.__TRE_CE_LINKER_BRIDGE__;
+        }
+      });
+
+      test("Correção automática de n.º e n.° para nº na busca e no payload", () => {
+        assertEqual(normalizeNumeroAbbreviation("Portaria TRE-CE n.º 10/2026"), "Portaria TRE-CE nº 10/2026");
+        assertEqual(normalizeNumeroAbbreviation("Resolução TRE-CE n.° 708/2018"), "Resolução TRE-CE nº 708/2018");
+        const p = buildLinkPayload({
+          rotulo: "Portaria TRE-CE n.º 10/2026",
+          url: "https://www.tre-ce.jus.br/p10",
+        });
+        assertEqual(p.html, '<a href="https://www.tre-ce.jus.br/p10">Portaria TRE-CE nº 10/2026</a>');
+
+        const sample = [
+          normalizeApiRecord(
+            {
+              numeroAno: "10/2026",
+              titulo: "PORTARIA Nº 10, DE 5 DE JANEIRO DE 2026",
+              ementa: "Teste",
+              url: "https://www.tre-ce.jus.br/p10",
+            },
+            ORIGINS.TRE_CE
+          ),
+        ];
+        assertEqual(searchNorms(sample, { query: "Portaria TRE-CE n.º 10/2026" }).total, 1);
+        assertEqual(searchNorms(sample, { query: "Portaria TRE-CE n.° 10/2026" }).total, 1);
+      });
+
+      test("Regulamentações especiais: mantém texto digitado com link para a Resolução", () => {
+        const r1 = searchNorms([], { query: "Regimento Interno" });
+        assertEqual(r1.items[0].rotulo, "Regimento Interno");
+        assert(r1.items[0].url.includes("resolucao-no-708-de-2-de-agosto-de-2018"));
+
+        const r1Lower = searchNorms([], { query: "regimento interno" });
+        assertEqual(r1Lower.items[0].rotulo, "regimento interno");
+
+        const r2 = searchNorms([], { query: "Regulamento da Secretaria" });
+        assertEqual(r2.items[0].rotulo, "Regulamento da Secretaria");
+        assert(r2.items[0].url.includes("resolucao-no-1-083-de-24-de-outubro-de-2025"));
+
+        const r3 = searchNorms([], { query: "Código de Ética" });
+        assertEqual(r3.items[0].rotulo, "Código de Ética");
+        assert(r3.items[0].url.includes("resolucao-no-601-de-21-de-outubro-de-2015"));
+      });
+
+      test("Word Online: inserção via ClipboardEvent paste verificado", () => {
+        const sandbox = document.getElementById("sandbox");
+        const wac = document.createElement("div");
+        wac.id = "WACViewPanel";
+        const ed = document.createElement("div");
+        ed.className = "EditingSurface";
+        ed.contentEditable = "true";
+        wac.appendChild(ed);
+        sandbox.appendChild(wac);
+
+        let pastedHtml = "";
+        ed.addEventListener("paste", (evt) => {
+          evt.preventDefault();
+          pastedHtml = evt.clipboardData.getData("text/html");
+        });
+
+        try {
+          const probe = injectedProbeEditor();
+          assertEqual(probe.kind, "word-online");
+          const ins = injectedInsertLink("Regimento Interno", "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018");
+          assertEqual(ins.inserted, true);
+          assertEqual(ins.target, "word-online");
+          assert(pastedHtml.includes(">Regimento Interno</a>"));
+        } finally {
+          wac.remove();
+        }
+      });
+
+      let passed = 0;
+      let failed = 0;
+      const ul = document.getElementById("results");
+
+      for (const t of tests) {
+        const li = document.createElement("li");
+        try {
+          await t.fn();
+          passed += 1;
+          li.className = "pass";
+          li.textContent = `PASS: ${t.name}`;
+        } catch (err) {
+          failed += 1;
+          li.className = "fail";
+          li.textContent = `FAIL: ${t.name} -> ${err.message}`;
+        }
+        ul.appendChild(li);
+      }
+
+      document.getElementById("summary").textContent = JSON.stringify(
+        { total: tests.length, passed, failed, ok: failed === 0 },
+        null,
+        2
+      );
+      window.__TEST_RESULT__ = { total: tests.length, passed, failed, ok: failed === 0 };
+    </script>
+  </body>
+</html>
