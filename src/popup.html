@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Legislação Compilada do TRE-CE</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="header-main">
+          <div class="brand">
+            <img src="../icons/icon32.png" alt="" class="brand-icon" width="24" height="24" />
+            <div class="brand-text">
+              <h1 class="brand-title">Legislação Compilada do TRE-CE</h1>
+              <p id="sync-status" class="sync-status" aria-live="polite">Verificando base...</p>
+            </div>
+          </div>
+          <button
+            id="refresh-btn"
+            type="button"
+            class="btn-refresh"
+            title="Atualizar base de normas"
+            aria-label="Atualizar base de normas"
+          >
+            <svg class="icon-refresh" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M17.65 6.35A7.96 7.96 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+              />
+            </svg>
+            <span>Atualizar</span>
+          </button>
+        </div>
+
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
+            />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            class="search-input"
+            placeholder="Buscar portaria, resolução, provimento..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Buscar normas por número, ano ou assunto"
+          />
+          <button
+            id="clear-search-btn"
+            type="button"
+            class="clear-btn"
+            hidden
+            aria-label="Limpar busca"
+            title="Limpar busca"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="chips" role="tablist" aria-label="Filtrar por tipo de norma">
+          <button type="button" class="chip is-active" data-origin="todas" role="tab" aria-selected="true">
+            Todas <span class="chip-count" data-count-for="todas"></span>
+          </button>
+          <button type="button" class="chip" data-origin="tre-ce" role="tab" aria-selected="false">
+            Port. TRE-CE <span class="chip-count" data-count-for="tre-ce"></span>
+          </button>
+          <button type="button" class="chip" data-origin="cre" role="tab" aria-selected="false">
+            Port. CRE-CE <span class="chip-count" data-count-for="cre"></span>
+          </button>
+          <button type="button" class="chip" data-origin="conjuntas" role="tab" aria-selected="false">
+            Conjuntas <span class="chip-count" data-count-for="conjuntas"></span>
+          </button>
+          <button type="button" class="chip" data-origin="resolucoes" role="tab" aria-selected="false">
+            Resoluções <span class="chip-count" data-count-for="resolucoes"></span>
+          </button>
+          <button type="button" class="chip" data-origin="provimentos" role="tab" aria-selected="false">
+            Provimentos <span class="chip-count" data-count-for="provimentos"></span>
+          </button>
+        </div>
+      </header>
+
+      <div id="cache-banner" class="banner banner-warn" hidden role="status">
+        <span id="cache-banner-text"></span>
+      </div>
+
+      <main class="content" id="content-area">
+        <div id="results-meta" class="results-meta" hidden></div>
+
+        <section id="state-loading" class="state-box" hidden aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="state-title">Consultando normas públicas do TRE-CE...</p>
+          <p class="state-desc">A primeira sincronização fica salva em cache local por 24 horas.</p>
+        </section>
+
+        <section id="state-error" class="state-box" hidden role="alert">
+          <p class="state-title">Não foi possível consultar a API do TRE-CE</p>
+          <p id="error-detail" class="state-desc">
+            A API pública pode estar temporariamente lenta ou indisponível.
+          </p>
+          <button id="retry-btn" type="button" class="btn-primary">Tentar novamente</button>
+        </section>
+
+        <section id="state-empty" class="state-box" hidden aria-live="polite">
+          <p class="state-title">Nenhuma norma encontrada</p>
+          <p id="empty-detail" class="state-desc">
+            Tente outro número (ex.: 312/2026), termo da ementa ou mude o filtro.
+          </p>
+        </section>
+
+        <ul id="results-list" class="results-list" aria-label="Normas encontradas"></ul>
+      </main>
+
+      <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+      <footer class="footer">
+        Projeto independente, sem vínculo oficial com o TRE-CE &middot;
+        <a id="github-repo-link" class="footer-link" href="https://github.com/luthiano/tre-ce-legislacao-compilada-linker" target="_blank" rel="noopener noreferrer">Código-fonte (GitHub)</a>
+        &middot;
+        <a id="open-data-link" class="footer-link" href="https://apps.tre-ce.jus.br/tre/api/get-docs/docs#/" target="_blank" rel="noopener noreferrer">Dados abertos</a>
+      </footer>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
