@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "Legislação Compilada do TRE-CE",
+  "short_name": "Legislação TRE-CE",
+  "version": "1.0.0",
+  "description": "Busque portarias, resoluções, provimentos e regulamentações do TRE-CE e insira links da Legislação Compilada com um clique.",
+  "author": "Luthiano",
+  "homepage_url": "https://github.com/luthiano/tre-ce-legislacao-compilada-linker",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Legislação Compilada do TRE-CE",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "Abrir buscador da Legislação Compilada do TRE-CE"
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://apps.tre-ce.jus.br/*",
+    "https://*.tre-ce.jus.br/*",
+    "https://docs.google.com/*",
+    "https://*.sharepoint.com/*",
+    "https://*.officeapps.live.com/*",
+    "https://*.office.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://*.tre-ce.jus.br/*"],
+      "js": ["src/sei-main-bridge.js"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://*.tre-ce.jus.br/*"],
+      "js": ["src/sei-toolbar.js"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon16.png", "icons/icon32.png"],
+      "matches": ["https://*.tre-ce.jus.br/*"]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Recortes negativos limpos para olhos, bico, garras e páginas do livro (fundo 100% transparente) -->
+    <mask id="owl-mask">
+      <rect width="128" height="128" fill="white" />
+      <!-- Olhos vazados (anéis negativos) -->
+      <circle cx="53.5" cy="36" r="8.2" fill="black" />
+      <circle cx="74.5" cy="36" r="8.2" fill="black" />
+      <!-- Pupilas sólidas de volta -->
+      <circle cx="53.5" cy="36" r="4.1" fill="white" />
+      <circle cx="74.5" cy="36" r="4.1" fill="white" />
+      <!-- Bico vazado -->
+      <path d="M64 49.5 L60.2 42.2 L67.8 42.2 Z" fill="black" />
+      <!-- Recorte curvo elegante entre corpo e asas -->
+      <path
+        d="M44 49 C52 53 53 67 45 77"
+        fill="none"
+        stroke="black"
+        stroke-width="3.6"
+        stroke-linecap="round"
+      />
+      <path
+        d="M84 49 C76 53 75 67 83 77"
+        fill="none"
+        stroke="black"
+        stroke-width="3.6"
+        stroke-linecap="round"
+      />
+      <!-- Separação das garras sobre a borda superior do livro -->
+      <path
+        d="M49 82.5 L51 77.5 L53.5 83 L56 78 L58.5 84 M79 82.5 L77 77.5 L74.5 83 L72 78 L69.5 84"
+        fill="none"
+        stroke="black"
+        stroke-width="3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <!-- Vincos centrais e linhas de páginas vazadas do livro -->
+      <path d="M64 85 L64 103" stroke="black" stroke-width="3.2" stroke-linecap="round" />
+      <path
+        d="M21 97.5 C36 96 49 97 62 103.5 M107 97.5 C92 96 79 97 66 103.5"
+        fill="none"
+        stroke="black"
+        stroke-width="3.4"
+        stroke-linecap="round"
+      />
+      <path
+        d="M18 103.5 C34 102 48 103 62 108.5 M110 103.5 C94 102 80 103 66 108.5"
+        fill="none"
+        stroke="black"
+        stroke-width="3.2"
+        stroke-linecap="round"
+      />
+    </mask>
+  </defs>
+
+  <g fill="#009aab" mask="url(#owl-mask)">
+    <!-- Cabeça e corpo central da coruja -->
+    <path
+      d="M42.5 16.5 C46.5 21 53.5 22 64 22 C74.5 22 81.5 21 85.5 16.5 C87 22 86.2 27.5 84 31.5 C87 36.5 87.5 42.5 84 48 C81 52 79 59 79 68 C79 75.5 72.5 82 64 82 C55.5 82 49 75.5 49 68 C49 59 47 52 44 48 C40.5 42.5 41 36.5 44 31.5 C41.8 27.5 41 22 42.5 16.5 Z"
+    />
+
+    <!-- Asa esquerda -->
+    <path
+      d="M44.5 50 C35 53 33 69 41.5 80 C48 75 51.5 64 49 54 Z"
+    />
+
+    <!-- Asa direita -->
+    <path
+      d="M83.5 50 C93 53 95 69 86.5 80 C80 75 76.5 64 79 54 Z"
+    />
+
+    <!-- Bloco do livro aberto -->
+    <path
+      d="M24 83.5 C39 82.5 53 84.5 64 90 C75 84.5 89 82.5 104 83.5 L113 105 C95 104 79 105.5 64 111.5 C49 105.5 33 104 15 105 Z"
+    />
+
+    <!-- Capa inferior e lombada central do livro -->
+    <path
+      d="M11 107.5 L54 107.5 C57.5 113.5 70.5 113.5 74 107.5 L117 107.5 C119 107.5 120 109 120 110.8 C120 112.5 118.8 113.8 117 113.8 L75 113.8 C71 119 57 119 53 113.8 L11 113.8 C9.2 113.8 8 112.5 8 110.8 C8 109 9 107.5 11 107.5 Z"
+    />
+  </g>
+</svg>
