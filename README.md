@@ -75,8 +75,8 @@ Ao pesquisar ou selecionar o nome popular de uma destas três normas, a extensã
 ## Instalação
 
 ### Via lojas oficiais *(em preparação)*
-- **Google Chrome:** Chrome Web Store *(link será adicionado após aprovação)*.
-- **Microsoft Edge:** Microsoft Edge Add-ons *(link será adicionado após aprovação)*.
+- **Google Chrome:** [Chrome Web Store](https://chromewebstore.google.com/detail/legisla%C3%A7%C3%A3o-compilada-do-t/cdngcapoapafkcgjkplkpmkcknggokke).
+- **Microsoft Edge:** [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/legisla%C3%A7%C3%A3o-compilada-do-t/ifnodcofkhncanfjpakdjijhpcacdifl).
 
 ### Instalação manual (Modo Desenvolvedor / *Load unpacked*)
 
