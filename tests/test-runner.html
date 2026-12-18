@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <title>Testes Automatizados · Legislação Compilada do TRE-CE v1.0.0</title>
+    <title>Testes Automatizados · Legislação Compilada do TRE-CE v1.1.0</title>
     <style>
       body { font-family: monospace; padding: 16px; background: #0f172a; color: #e2e8f0; }
       .pass { color: #4ade80; }
@@ -11,20 +11,28 @@
     </style>
   </head>
   <body>
-    <h1>Suíte de Testes · v1.0.0</h1>
+    <h1>Suíte de Testes · v1.1.0</h1>
     <pre id="summary">Executando...</pre>
     <ul id="results"></ul>
     <div id="sandbox"></div>
 
     <script type="module">
       import {
+        LEGISLACAO_COMPILADA_HOME_URL,
         ORIGINS,
+        buildAdmEditUrl,
         buildLinkPayload,
+        buildNormFromPageInfo,
         buildNormLabel,
+        canonicalizeNormUrl,
         compareNormsDesc,
         extractYearsFromQuery,
+        isAllowedLegislacaoUrl,
+        isIndividualNormUrl,
+        isInsertionBlockedUrl,
         normalizeNumeroAbbreviation,
         normalizeText,
+        sanitizeExternalUrl,
         sanitizeHttpsUrl,
         searchNorms,
       } from "../src/utils.js";
@@ -36,6 +44,38 @@
         normalizeApiRecord,
       } from "../src/api.js";
       import { DEFAULT_TTL_MS, isCacheFresh, readCache, writeCache } from "../src/cache.js";
+      import {
+        hydrateFavorites,
+        isNormFavorite,
+        readFavorites,
+        splitPackedIntoChunks,
+        toggleFavorite,
+        writeFavorites,
+      } from "../src/favorites.js";
+      import {
+        DEFAULT_SIDEPANEL_PREFS,
+        MAX_FONT_SCALE,
+        MIN_FONT_SCALE,
+        VALID_SPEECH_RATES,
+        VALID_THEMES,
+        clampFontScale,
+        normalizeSpeechRate,
+        normalizeTheme,
+        readSidePanelPrefs,
+        writeSidePanelPrefs,
+      } from "../src/sidepanel-prefs.js";
+      import {
+        pickPreferredPortugueseVoice,
+        splitTextIntoSpeechChunks,
+      } from "../src/sidepanel-speech.js";
+      import {
+        buildRevocationIndex,
+        buildSurgicalCitation,
+        buildTextFragmentUrl,
+        enrichNormConnections,
+        findArticleMatch,
+        normalizeArticleLookupKey,
+      } from "../src/sidepanel-intelligence.js";
       import {
         injectedInsertLink,
         injectedProbeEditor,
@@ -516,6 +556,1231 @@
         } finally {
           wac.remove();
         }
+      });
+
+      test("Favoritas (⭐): sync particionado, toggle, hidratação e fallback automático para local", async () => {
+        const syncMem = {};
+        const localMem = {};
+        const mockSync = {
+          async get(keys) {
+            if (Array.isArray(keys)) {
+              const out = {};
+              for (const k of keys) out[k] = syncMem[k];
+              return out;
+            }
+            return { [keys]: syncMem[keys] };
+          },
+          async set(obj) { Object.assign(syncMem, obj); },
+          async remove(keys) {
+            for (const k of Array.isArray(keys) ? keys : [keys]) delete syncMem[k];
+          },
+        };
+        const mockLocal = {
+          async get(k) { return { [k]: localMem[k] }; },
+          async set(obj) { Object.assign(localMem, obj); },
+        };
+
+        const norm1 = normalizeApiRecord(
+          {
+            numeroAno: "312/2026",
+            titulo: "PORTARIA Nº 312, DE 10 DE MAIO DE 2026",
+            ementa: "Dispõe sobre diretrizes administrativas.",
+            url: "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-312",
+          },
+          ORIGINS.TRE_CE
+        );
+        const norm2 = normalizeApiRecord(
+          {
+            titulo: "RESOLUÇÃO Nº 708, DE 2 DE AGOSTO DE 2018",
+            descricao: "Regimento Interno do TRE-CE.",
+            url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-708",
+          },
+          ORIGINS.RESOLUCOES,
+          { fallbackYear: "2018" }
+        );
+
+        const t1 = await toggleFavorite([], norm1, { syncStorage: mockSync, localStorage: mockLocal, now: 1000 });
+        assertEqual(t1.added, true);
+        assertEqual(t1.storage, "sync");
+        assertEqual(t1.items.length, 1);
+        assertEqual(isNormFavorite(t1.items, norm1), true);
+
+        const t2 = await toggleFavorite(t1.items, norm2, { syncStorage: mockSync, localStorage: mockLocal, now: 2000, maxChunkBytes: 250 });
+        assertEqual(t2.items.length, 2);
+        assertEqual(t2.items[0].url, norm2.url);
+
+        const loaded = await readFavorites({ syncStorage: mockSync, localStorage: mockLocal });
+        assertEqual(loaded.source, "sync");
+        assertEqual(loaded.items.length, 2);
+
+        const hydrated = hydrateFavorites(loaded.items, [norm1, norm2]);
+        assertEqual(hydrated.length, 2);
+        assertEqual(hydrated[1].ementa, "Dispõe sobre diretrizes administrativas.");
+
+        const removed = await toggleFavorite(loaded.items, norm1, { syncStorage: mockSync, localStorage: mockLocal, now: 3000 });
+        assertEqual(removed.added, false);
+        assertEqual(removed.items.length, 1);
+
+        const failingSync = {
+          async get() { throw new Error("QUOTA_BYTES"); },
+          async set() { throw new Error("QUOTA_BYTES"); },
+        };
+        const fb = await writeFavorites([norm1, norm2], {
+          syncStorage: failingSync,
+          localStorage: mockLocal,
+          updatedAt: 4000,
+        });
+        assertEqual(fb.storage, "local");
+        assertEqual(fb.fallbackUsed, true);
+        const loadedFb = await readFavorites({ syncStorage: failingSync, localStorage: mockLocal });
+        assertEqual(loadedFb.source, "local");
+        assertEqual(loadedFb.items.length, 2);
+
+        const chunks = splitPackedIntoChunks([{ u: "a", r: "x".repeat(120) }, { u: "b", r: "y".repeat(120) }], 180);
+        assertEqual(chunks.length, 2);
+      });
+
+      test("Bloqueio em adm.justicaeleitoral.jus.br e validação de URLs do painel lateral", () => {
+        assertEqual(isInsertionBlockedUrl("https://adm.justicaeleitoral.jus.br/"), true);
+        assertEqual(isInsertionBlockedUrl("https://adm.justicaeleitoral.jus.br/edit/pagina"), true);
+        assertEqual(isInsertionBlockedUrl("https://sub.adm.justicaeleitoral.jus.br/x"), true);
+        assertEqual(isInsertionBlockedUrl("https://www.tre-ce.jus.br/legislacao/compilada/"), false);
+        assertEqual(isInsertionBlockedUrl("https://copilot.cloud.microsoft/"), false);
+
+        assertEqual(isAllowedLegislacaoUrl(LEGISLACAO_COMPILADA_HOME_URL), true);
+        assertEqual(isAllowedLegislacaoUrl("https://www.tre-ce.jus.br/legislacao/compilada"), true);
+        assertEqual(isAllowedLegislacaoUrl("https://tre-ce.jus.br/legislacao/compilada/resolucao/2024"), true);
+        assertEqual(
+          isAllowedLegislacaoUrl("https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018"),
+          true
+        );
+        assertEqual(
+          isAllowedLegislacaoUrl("https://www.tre-ce.jus.br/legislacao/portarias/"),
+          false,
+          "Fora de /legislacao/compilada/ deve abrir em aba externa"
+        );
+        assertEqual(
+          isAllowedLegislacaoUrl("https://apps.tre-ce.jus.br/tre/api/get-docs/v1/files/portarias/doc?doc=x.pdf"),
+          false,
+          "PDF em apps.tre-ce.jus.br deve abrir em aba externa"
+        );
+        assertEqual(isAllowedLegislacaoUrl("https://example.com/malicious"), false);
+        assertEqual(isAllowedLegislacaoUrl("http://www.tre-ce.jus.br/legislacao/compilada/"), false);
+
+        assertEqual(isIndividualNormUrl(LEGISLACAO_COMPILADA_HOME_URL), false);
+        assertEqual(isIndividualNormUrl("https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024"), false);
+        assertEqual(
+          isIndividualNormUrl("https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018"),
+          true
+        );
+        assertEqual(
+          canonicalizeNormUrl("https://tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-987/?texto=compilado#art1"),
+          "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-987"
+        );
+        assertEqual(sanitizeExternalUrl("https://www.planalto.gov.br/ccivil_03/leis/l9504.htm"), "https://www.planalto.gov.br/ccivil_03/leis/l9504.htm");
+        assertEqual(sanitizeExternalUrl("javascript:alert(1)"), null);
+      });
+
+      test("Copilot / Lexical (#m365-chat-editor-target-element): inserção via paste com HTML + texto/URL", () => {
+        const sandbox = document.getElementById("sandbox");
+        const editor = document.createElement("div");
+        editor.id = "m365-chat-editor-target-element";
+        editor.setAttribute("data-lexical-editor", "true");
+        editor.setAttribute("role", "textbox");
+        editor.contentEditable = "true";
+        const p = document.createElement("p");
+        p.appendChild(document.createElement("br"));
+        editor.appendChild(p);
+        sandbox.appendChild(editor);
+
+        let pastedHtml = "";
+        let pastedPlain = "";
+        editor.addEventListener("paste", (evt) => {
+          evt.preventDefault();
+          pastedHtml = evt.clipboardData.getData("text/html");
+          pastedPlain = evt.clipboardData.getData("text/plain");
+          p.textContent = pastedPlain;
+        });
+
+        try {
+          const probe = injectedProbeEditor();
+          assert(probe.score >= 89, `Expected lexical probe score >= 89, got ${probe.score}`);
+          const ins = injectedInsertLink(
+            "Portaria TRE-CE nº 312/2026",
+            "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-312"
+          );
+          assertEqual(ins.inserted, true);
+          assert(ins.target.includes("paste"), `Expected paste target, got ${ins.target}`);
+          assert(pastedHtml.includes('href="https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-312"'));
+          assert(pastedPlain.includes("Portaria TRE-CE nº 312/2026 (https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-312)"));
+        } finally {
+          editor.remove();
+        }
+      });
+
+      test("Copilot / Lexical em Shadow DOM: fallback beforeinput quando paste não é interceptado", () => {
+        const sandbox = document.getElementById("sandbox");
+        const host = document.createElement("div");
+        const shadow = host.attachShadow({ mode: "open" });
+        const editor = document.createElement("div");
+        editor.setAttribute("data-lexical-editor", "true");
+        editor.setAttribute("role", "textbox");
+        editor.contentEditable = "true";
+        shadow.appendChild(editor);
+        sandbox.appendChild(host);
+
+        let beforeInputData = "";
+        editor.addEventListener("beforeinput", (evt) => {
+          if (evt.inputType === "insertFromPaste") {
+            evt.preventDefault();
+            beforeInputData = evt.dataTransfer?.getData("text/plain") || evt.data || "";
+            editor.textContent = beforeInputData;
+          }
+        });
+
+        try {
+          const probe = injectedProbeEditor();
+          assert(probe.score >= 89, `Expected shadow lexical probe >= 89, got ${probe.score}`);
+          const ins = injectedInsertLink(
+            "Resolução TRE-CE nº 708/2018",
+            "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-708"
+          );
+          assertEqual(ins.inserted, true);
+          assert(ins.target.includes("beforeinput"), `Expected beforeinput target, got ${ins.target}`);
+          assert(beforeInputData.includes("Resolução TRE-CE nº 708/2018"));
+        } finally {
+          host.remove();
+        }
+      });
+
+      test("Manifest e i18n PT-BR para Microsoft Edge e Chrome MV3", async () => {
+        const [manifestResp, localeResp] = await Promise.all([
+          fetch("../manifest.json"),
+          fetch("../_locales/pt_BR/messages.json"),
+        ]);
+        const manifest = await manifestResp.json();
+        const messages = await localeResp.json();
+
+        assertEqual(manifest.manifest_version, 3);
+        assertEqual(manifest.default_locale, "pt_BR");
+        assertEqual(manifest.name, "__MSG_extName__");
+        assertEqual(manifest.description, "__MSG_extDescription__");
+        assertEqual(manifest.side_panel?.default_path, "src/sidepanel.html");
+        assert(manifest.permissions.includes("sidePanel"), "sidePanel permission");
+        assert(manifest.permissions.includes("declarativeNetRequestWithHostAccess"), "DNR permission");
+        assert(manifest.host_permissions.includes("https://*.cloud.microsoft/*"), "Copilot host permission");
+        assert(Boolean(messages.extName?.message), "pt_BR extName");
+        assert(Boolean(messages.extDescription?.message), "pt_BR extDescription");
+        assertEqual(messages.extShortName?.message, "Legislação Compilada do TRE-CE", "pt_BR extShortName");
+
+        const readerScript = (manifest.content_scripts || []).find(
+          (cs) => Array.isArray(cs.js) && cs.js.includes("src/sidepanel-reader.js")
+        );
+        assert(Boolean(readerScript), "sidepanel-reader content_script registrado");
+        assertEqual(readerScript.run_at, "document_start");
+        assertEqual(readerScript.all_frames, true);
+        assert(Array.isArray(readerScript.css) && readerScript.css.includes("src/sidepanel-reader.css"));
+        assertEqual(manifest.commands?.["open-legislacao-panel"]?.suggested_key?.default, "Alt+Shift+P");
+        assert(!/barra\s+lateral/i.test(JSON.stringify(messages)), "Sem 'barra lateral' em _locales/pt_BR/messages.json");
+        assertEqual(manifest.content_scripts.length, 3, "Apenas 3 content_scripts registrados no manifest");
+      });
+
+      test("Painel lateral: cabeçalho compacto sem marca/título/URL, terminologia uniformizada, botão do popup e CSS escopado", async () => {
+        const [htmlResp, popupResp, popupJsResp, cssResp] = await Promise.all([
+          fetch("../src/sidepanel.html"),
+          fetch("../src/popup.html"),
+          fetch("../src/popup.js"),
+          fetch("../src/sidepanel-reader.css"),
+        ]);
+        const sidepanelHtml = await htmlResp.text();
+        const popupHtml = await popupResp.text();
+        const popupJs = await popupJsResp.text();
+        const readerCss = await cssResp.text();
+
+        const doc = new DOMParser().parseFromString(sidepanelHtml, "text/html");
+        assertEqual(doc.title, "Legislação Compilada do TRE-CE");
+        assertEqual(doc.querySelector(".panel-brand"), null, "Área superior sem bloco de marca/título/URL");
+        assertEqual(doc.getElementById("panel-title"), null, "Sem título redundante no topo do painel lateral");
+        assertEqual(doc.getElementById("panel-subtitle"), null, "Sem URL redundante no topo do painel lateral");
+        assert(!sidepanelHtml.includes("VLibras"), "Tentativa de integração com VLibras removida");
+        assert(!/barra\s+lateral/i.test(sidepanelHtml), "Sem 'barra lateral' em sidepanel.html");
+
+        const popupDoc = new DOMParser().parseFromString(popupHtml, "text/html");
+        const sidepanelBtn = popupDoc.getElementById("sidepanel-btn");
+        assert(Boolean(sidepanelBtn), "Botão abrir painel lateral presente no popup");
+        assertEqual(sidepanelBtn.textContent.trim(), "", "Botão painel lateral no popup deve exibir somente o ícone (sem texto)");
+        assert(Boolean(sidepanelBtn.querySelector("svg")), "Ícone SVG presente no botão painel lateral do popup");
+        assertEqual(sidepanelBtn.getAttribute("title"), "Abrir Legislação Compilada no painel lateral");
+        assertEqual(sidepanelBtn.getAttribute("aria-label"), "Abrir Legislação Compilada no painel lateral");
+
+        const popupFooterLink = popupDoc.getElementById("github-repo-link");
+        assert(Boolean(popupFooterLink), "Link no rodapé do popup");
+        assertEqual(
+          popupFooterLink.textContent.trim(),
+          "Projeto independente sem vínculo oficial com o TRE-CE",
+          "Texto do rodapé do popup padronizado igual ao painel lateral"
+        );
+        assertEqual(
+          popupFooterLink.getAttribute("href"),
+          "https://github.com/luthiano/tre-ce-legislacao-compilada-linker",
+          "Link do rodapé do popup deve apontar para o GitHub do projeto"
+        );
+        assertEqual(popupDoc.getElementById("open-data-link"), null, "Link extra 'Dados abertos' removido do rodapé do popup");
+        assert(!/barra\s+lateral/i.test(popupHtml), "Sem 'barra lateral' em popup.html");
+        assert(!/barra\s+lateral/i.test(popupJs), "Sem 'barra lateral' em popup.js");
+        assert(!popupJs.includes("Abrir norma oficial em nova aba"), "Texto antigo removido do popup.js");
+        assert(popupJs.includes('openBtn.title = "Abrir em nova aba"'), "Texto padronizado 'Abrir em nova aba' no popup.js");
+        assert(popupJs.includes("buildAdmEditUrl(item.url)"), "Atalho secreto Alt+clique para edição presente no popup.js");
+
+        const strippedCss = readerCss.replace(/\/\*[\s\S]*?\*\//g, "");
+        const selectorBlocks = strippedCss
+          .split("}")
+          .map((block) => block.split("{")[0]?.trim())
+          .filter(Boolean);
+        assert(selectorBlocks.length >= 10, "Regras CSS do modo leitura presentes");
+        for (const block of selectorBlocks) {
+          const selectors = block.split(",").map((s) => s.trim()).filter(Boolean);
+          for (const sel of selectors) {
+            assert(
+              sel.startsWith("html.tre-ce-sidepanel-reader"),
+              `Seletor fora do escopo do modo leitura: ${sel}`
+            );
+          }
+        }
+      });
+
+      test("Modo simplificado do painel lateral: ativa apenas em sub-frame da extensão, reescreve links internos e preserva abas normais", async () => {
+        const scriptResp = await fetch("../src/sidepanel-reader.js");
+        const scriptSource = await scriptResp.text();
+        const extOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+
+        window.__TRE_CE_TEST_MODE__ = true;
+        try {
+          new Function(scriptSource)();
+          const reader = window.__TRE_CE_SIDEPANEL_READER__;
+          assert(reader && typeof reader.activateSidePanelReader === "function", "API do reader carregada");
+
+          // 1. Aba normal (self === top): NÃO pode ativar
+          const normalWin = {
+            location: { href: "https://www.tre-ce.jus.br/legislacao/compilada/", ancestorOrigins: [] },
+            document: { contentType: "text/html", documentElement: document.createElement("html") },
+          };
+          normalWin.self = normalWin;
+          normalWin.top = normalWin;
+          assertEqual(reader.isInsideExtensionSidePanelFrame(normalWin, `${extOrigin}/`), false);
+          assertEqual(reader.activateSidePanelReader(normalWin, `${extOrigin}/`), false);
+          assertEqual(normalWin.document.documentElement.classList.contains(reader.READER_CLASS), false);
+
+          // 2. Iframe em site de terceiro: NÃO pode ativar
+          const thirdPartyFrame = {
+            self: {},
+            top: {},
+            location: {
+              href: "https://www.tre-ce.jus.br/legislacao/compilada/",
+              ancestorOrigins: ["https://site-terceiro.example"],
+            },
+            document: { contentType: "text/html", documentElement: document.createElement("html") },
+          };
+          assertEqual(reader.isInsideExtensionSidePanelFrame(thirdPartyFrame, `${extOrigin}/`), false);
+          assertEqual(reader.activateSidePanelReader(thirdPartyFrame, `${extOrigin}/`), false);
+
+          // 3. Documento PDF dentro do iframe: NÃO ativa modo HTML
+          assertEqual(reader.isHtmlDocument({ contentType: "application/pdf" }), false);
+          assertEqual(reader.isHtmlDocument({ contentType: "text/html" }), true);
+
+          // 4. Sub-frame hospedado pela extensão: ATIVA, oculta blocos vazios (preservando ementa real),
+          //    mantém links internos no painel, intercepta externos (incl. apps.tre-ce PDF e outros paths do portal)
+          //    e envia metadados da norma + aplica acessibilidade (fonte + tema escuro)
+          const fakeDoc = document.implementation.createHTMLDocument("PORTARIA Nº 987 — Tribunal Regional Eleitoral do Ceará");
+          const sec = fakeDoc.createElement("section");
+          sec.id = "texto-conteudo";
+          sec.className = "leg-compilada-ato";
+          const topo = fakeDoc.createElement("div");
+          topo.className = "leg-compilada-topo";
+          const tituloDiv = fakeDoc.createElement("div");
+          tituloDiv.className = "leg-compilada-titulo";
+          const h1 = fakeDoc.createElement("h1");
+          h1.textContent = "PORTARIA Nº 987, DE 15 DE DEZEMBRO DE 2026";
+          tituloDiv.appendChild(h1);
+          const ementaVazia = fakeDoc.createElement("div");
+          ementaVazia.className = "leg-compilada-ementa";
+          const pVazio = fakeDoc.createElement("p");
+          pVazio.textContent = "\u00a0   ";
+          ementaVazia.appendChild(pVazio);
+          topo.append(tituloDiv, ementaVazia);
+
+          const linkInterno = fakeDoc.createElement("a");
+          linkInterno.setAttribute("href", "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018");
+          linkInterno.setAttribute("target", "_blank");
+          const linkAncora = fakeDoc.createElement("a");
+          linkAncora.setAttribute("href", "#art-10");
+          const linkPdfExterno = fakeDoc.createElement("a");
+          linkPdfExterno.setAttribute("href", "https://apps.tre-ce.jus.br/tre/api/get-docs/v1/files/portarias/doc?doc=x.pdf");
+          const linkPortalForaCompilada = fakeDoc.createElement("a");
+          linkPortalForaCompilada.setAttribute("href", "https://www.tre-ce.jus.br/legislacao/portarias/");
+          const linkPlanalto = fakeDoc.createElement("a");
+          linkPlanalto.setAttribute("href", "https://www.planalto.gov.br/ccivil_03/leis/l9504.htm");
+          sec.append(topo, linkInterno, linkAncora, linkPdfExterno, linkPortalForaCompilada, linkPlanalto);
+          fakeDoc.body.appendChild(sec);
+
+          const postedMessages = [];
+          const extFrame = {
+            self: {},
+            top: {},
+            parent: {
+              postMessage(payload, targetOrigin) {
+                postedMessages.push({ payload, targetOrigin });
+              },
+            },
+            location: {
+              href: "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-987-de-15-de-dezembro-de-2026",
+              ancestorOrigins: [extOrigin],
+            },
+            document: fakeDoc,
+          };
+
+          assertEqual(reader.activateSidePanelReader(extFrame, `${extOrigin}/`), true);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.READER_CLASS), true);
+          assertEqual(ementaVazia.classList.contains(reader.EMPTY_BLOCK_CLASS), true, "Ementa vazia ocultada");
+          assertEqual(linkInterno.getAttribute("target"), "_self", "Link interno da Legislação Compilada permanece no painel");
+          assertEqual(reader.isSameSidePanelNavigationUrl("#art-10", extFrame.location.href), true, "Âncora interna permitida");
+          assertEqual(linkPdfExterno.getAttribute("target"), "_blank", "PDF em apps.tre-ce.jus.br marcado externo");
+          assertEqual(linkPortalForaCompilada.getAttribute("target"), "_blank", "Página fora de /legislacao/compilada marcada externa");
+          assertEqual(linkPlanalto.getAttribute("target"), "_blank", "Link Planalto marcado externo");
+
+          const pageInfoMsg = postedMessages.find((m) => m.payload?.type === reader.READER_MESSAGE_TYPE);
+          assertEqual(pageInfoMsg?.targetOrigin, extOrigin);
+          assertEqual(pageInfoMsg?.payload?.isNormPage, true);
+          assertEqual(pageInfoMsg?.payload?.normTitle, "PORTARIA Nº 987, DE 15 DE DEZEMBRO DE 2026");
+          assertEqual(pageInfoMsg?.payload?.ementa, "");
+
+          // Clique em link externo interceptado e enviado via postMessage para abrir aba à esquerda
+          let prevented = false;
+          let stopped = false;
+          const handledExt = reader.handleDocumentLinkClick(
+            {
+              target: linkPortalForaCompilada,
+              defaultPrevented: false,
+              preventDefault() { prevented = true; },
+              stopPropagation() { stopped = true; },
+            },
+            extFrame,
+            extOrigin
+          );
+          assertEqual(handledExt, true);
+          assertEqual(prevented, true);
+          assertEqual(stopped, true);
+          const extOpenMsg = postedMessages.find((m) => m.payload?.type === reader.OPEN_EXTERNAL_MESSAGE_TYPE);
+          assertEqual(extOpenMsg?.payload?.url, "https://www.tre-ce.jus.br/legislacao/portarias/");
+
+          // Clique em link interno NÃO é interceptado como externo
+          const handledInt = reader.handleDocumentLinkClick(
+            {
+              target: linkInterno,
+              defaultPrevented: false,
+              preventDefault() { throw new Error("Não deve bloquear link interno"); },
+              stopPropagation() {},
+            },
+            extFrame,
+            extOrigin
+          );
+          assertEqual(handledInt, false);
+
+          // Ementa com texto real NÃO pode ser ocultada
+          const ementaReal = fakeDoc.createElement("div");
+          ementaReal.className = "leg-compilada-ementa";
+          const pReal = fakeDoc.createElement("p");
+          pReal.textContent = "Institui o Regimento Interno do Tribunal Regional Eleitoral do Ceará.";
+          ementaReal.appendChild(pReal);
+          topo.appendChild(ementaReal);
+          reader.collapseEmptyNormBlocks(fakeDoc);
+          assertEqual(ementaReal.classList.contains(reader.EMPTY_BLOCK_CLASS), false, "Ementa real preservada");
+
+          // Aplicação de acessibilidade (escala de fonte + tema escuro) no iframe
+          const applied = reader.applyReaderPreferences(fakeDoc, { fontScale: 130, theme: "dark" });
+          assertEqual(applied.fontScale, 130);
+          assertEqual(applied.theme, "dark");
+          assertEqual(fakeDoc.documentElement.style.getPropertyValue("--tre-ce-reader-font-scale"), "1.3");
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.DARK_CLASS), true);
+        } finally {
+          delete window.__TRE_CE_TEST_MODE__;
+          delete window.__TRE_CE_SIDEPANEL_READER__;
+        }
+      });
+
+      test("Painel lateral: favoritar norma aberta (metadados + cache) e persistência de acessibilidade visual", async () => {
+        // 1. Metadados de norma aberta no painel lateral (cruzando com cache e com fallback)
+        const cachedRes = normalizeApiRecord(
+          {
+            titulo: "RESOLUÇÃO Nº 708, DE 2 DE AGOSTO DE 2018",
+            descricao: "Institui o Regimento Interno do Tribunal Regional Eleitoral do Ceará.",
+            url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018",
+          },
+          ORIGINS.RESOLUCOES,
+          { fallbackYear: "2018" }
+        );
+
+        const fromCache = buildNormFromPageInfo(
+          {
+            url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018?texto=compilado",
+            isNormPage: true,
+            normTitle: "RESOLUÇÃO Nº 708, DE 2 DE AGOSTO DE 2018",
+            ementa: "",
+          },
+          [cachedRes]
+        );
+        assertEqual(fromCache.rotulo, "Resolução TRE-CE nº 708/2018");
+        assertEqual(fromCache.url, cachedRes.url);
+        assert(fromCache.ementa.includes("Regimento Interno"));
+
+        const fromFallback = buildNormFromPageInfo(
+          {
+            url: "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-987-de-15-de-dezembro-de-2026",
+            isNormPage: true,
+            normTitle: "PORTARIA Nº 987, DE 15 DE DEZEMBRO DE 2026",
+            ementa: "",
+          },
+          []
+        );
+        assertEqual(fromFallback.rotulo, "Portaria TRE-CE nº 987/2026");
+        assertEqual(fromFallback.origin, ORIGINS.TRE_CE);
+
+        // Página inicial ou listagem não gera norma favoritável
+        assertEqual(
+          buildNormFromPageInfo({ url: LEGISLACAO_COMPILADA_HOME_URL, isNormPage: false }, [cachedRes]),
+          null
+        );
+        assertEqual(
+          buildNormFromPageInfo({ url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024", isNormPage: false }, [cachedRes]),
+          null
+        );
+
+        // 2. Persistência de preferências de acessibilidade (fonte, 4 temas, espaçamento, guia e velocidade de voz)
+        assertEqual(clampFontScale(50), MIN_FONT_SCALE);
+        assertEqual(clampFontScale(220), MAX_FONT_SCALE);
+        assertEqual(clampFontScale(124), 120);
+        assertEqual(VALID_THEMES.join(","), "light,sepia,dark,high-contrast");
+        assertEqual(normalizeTheme("sepia"), "sepia");
+        assertEqual(normalizeTheme("high-contrast"), "high-contrast");
+        assertEqual(normalizeTheme("desconhecido"), "light");
+        assertEqual(VALID_SPEECH_RATES.includes(1.25), true);
+        assertEqual(normalizeSpeechRate(1.48), 1.5);
+        assertEqual(normalizeSpeechRate("invalido"), 1);
+
+        const mem = {};
+        const mockStorage = {
+          async get(k) { return { [k]: mem[k] }; },
+          async set(obj) { Object.assign(mem, obj); },
+        };
+        const initialPrefs = await readSidePanelPrefs(mockStorage);
+        assertEqual(initialPrefs.fontScale, DEFAULT_SIDEPANEL_PREFS.fontScale);
+        assertEqual(initialPrefs.theme, DEFAULT_SIDEPANEL_PREFS.theme);
+        assertEqual(initialPrefs.comfortableSpacing, false);
+        assertEqual(initialPrefs.readingGuide, false);
+        assertEqual(initialPrefs.speechRate, 1);
+
+        await writeSidePanelPrefs(
+          { fontScale: 140, theme: "high-contrast", comfortableSpacing: true, readingGuide: true, speechRate: 1.5 },
+          mockStorage
+        );
+        const reloadedPrefs = await readSidePanelPrefs(mockStorage);
+        assertEqual(reloadedPrefs.fontScale, 140);
+        assertEqual(reloadedPrefs.theme, "high-contrast");
+        assertEqual(reloadedPrefs.comfortableSpacing, true);
+        assertEqual(reloadedPrefs.readingGuide, true);
+        assertEqual(reloadedPrefs.speechRate, 1.5);
+
+        // 3. Presença dos controles nativos de acessibilidade no HTML do painel lateral
+        const htmlResp = await fetch("../src/sidepanel.html");
+        const doc = new DOMParser().parseFromString(await htmlResp.text(), "text/html");
+        assert(Boolean(doc.getElementById("btn-toggle-favorite")), "Botão favoritar norma no painel");
+        assert(Boolean(doc.getElementById("btn-font-dec")), "Botão A-");
+        assert(Boolean(doc.getElementById("btn-font-reset")), "Indicador/reset fonte");
+        assert(Boolean(doc.getElementById("btn-font-inc")), "Botão A+");
+        assert(Boolean(doc.getElementById("btn-theme-toggle")), "Botão modo claro/escuro");
+        assert(Boolean(doc.getElementById("btn-find")), "Botão localizar texto");
+        assert(Boolean(doc.getElementById("find-bar")), "Barra de localizar texto");
+        assert(Boolean(doc.getElementById("btn-a11y-info")), "Botão de destaque de acessibilidade");
+        assert(Boolean(doc.getElementById("a11y-drawer")), "Gaveta de recursos de acessibilidade");
+        assert(Boolean(doc.getElementById("btn-tts-play")), "Botão ouvir/pausar voz nativa");
+        assert(Boolean(doc.getElementById("btn-tts-stop")), "Botão parar voz nativa");
+        assert(Boolean(doc.getElementById("tts-rate")), "Seletor de velocidade de voz");
+        assertEqual(doc.querySelectorAll("[data-theme-choice]").length, 4, "4 opções de tema visual na gaveta");
+        assert(Boolean(doc.getElementById("btn-toggle-spacing")), "Toggle espaçamento confortável");
+        assert(Boolean(doc.getElementById("btn-toggle-guide")), "Toggle guia de leitura");
+        assert(Boolean(doc.getElementById("btn-a11y-reset")), "Botão restaurar padrões de acessibilidade");
+      });
+
+      test("Escala de texto no modo leitor: links do corpo, div.leg-compilada-referencia, div.leg-compilada-vide e Home (#ancora-1-tab/#ancora-2-tab/anos)", async () => {
+        const cssResp = await fetch("../src/sidepanel-reader.css");
+        const readerCss = await cssResp.text();
+
+        const iframe = document.createElement("iframe");
+        iframe.style.width = "360px";
+        iframe.style.height = "400px";
+        document.getElementById("sandbox").appendChild(iframe);
+
+        try {
+          const idoc = iframe.contentDocument;
+          idoc.open();
+          idoc.write("<!DOCTYPE html><html lang='pt-BR' class='tre-ce-sidepanel-reader tre-ce-sidepanel-home'><head></head><body class='portaltype-legislacaocompilada'></body></html>");
+          idoc.close();
+
+          // Simula as regras reais do portal (theme-portalje.min.css em <= 575.98px)
+          const portalStyle = idoc.createElement("style");
+          portalStyle.textContent = `
+            .conteudo a:not(.radio-list-download), .conteudo p { font-size: 16px !important; }
+            body:not(.template-paginainicial) .leg-compilada-corpo p strong { font-size: 16px; }
+            body:not(.template-paginainicial) .leg-compilada-referencia > p { font-size: 16px; }
+            .nav-tabs .nav-link { font-size: 16px; }
+            .btn { font-size: 16px; }
+          `;
+          const readerStyle = idoc.createElement("style");
+          readerStyle.textContent = readerCss;
+          idoc.head.append(portalStyle, readerStyle);
+
+          const wrap = idoc.createElement("div");
+          wrap.className = "conteudo";
+          wrap.id = "content";
+
+          // 1. Título #content > h2 na Home (deve ficar oculto)
+          const homeH2 = idoc.createElement("h2");
+          homeH2.textContent = "Legislação Compilada";
+          wrap.appendChild(homeH2);
+
+          // 2. Estrutura de norma: corpo, referência e vide
+          const sec = idoc.createElement("section");
+          sec.id = "texto-conteudo";
+          sec.className = "leg-compilada-ato leg-compilada";
+          const corpo = idoc.createElement("div");
+          corpo.className = "leg-compilada-corpo";
+          const p = idoc.createElement("p");
+          const strong = idoc.createElement("strong");
+          strong.textContent = "Art. 1º ";
+          const link = idoc.createElement("a");
+          link.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024/resolucao-995";
+          link.textContent = "Resolução TRE-CE nº 995/2024";
+          p.append(strong, link);
+          corpo.appendChild(p);
+
+          const refDiv = idoc.createElement("div");
+          refDiv.className = "leg-compilada-referencia";
+          const refP = idoc.createElement("p");
+          refP.append("Este texto não substitui o publicado no ");
+          const refA = idoc.createElement("a");
+          refA.href = "https://dje-rest.tse.jus.br/dje/rest/downloadDiario";
+          refA.textContent = "DJE/TRE-CE nº 157";
+          refP.append(refA, ".");
+          refDiv.appendChild(refP);
+
+          const videDiv = idoc.createElement("div");
+          videDiv.className = "leg-compilada-vide";
+          const videP = idoc.createElement("p");
+          videP.append("Vide ");
+          const videA = idoc.createElement("a");
+          videA.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2020/resolucao-no-793";
+          videA.textContent = "Resolução TRE-CE nº 793/2020";
+          videP.append(videA, ".");
+          videDiv.appendChild(videP);
+
+          // 3. Elementos da Home: abas #ancora-1-tab / #ancora-2-tab e links de anos a.btn.btn-default
+          const navTabs = idoc.createElement("ul");
+          navTabs.className = "nav nav-tabs";
+          const tab1 = idoc.createElement("button");
+          tab1.id = "ancora-1-tab";
+          tab1.className = "nav-link active";
+          tab1.textContent = "Sumário";
+          const tab2 = idoc.createElement("button");
+          tab2.id = "ancora-2-tab";
+          tab2.className = "nav-link";
+          tab2.textContent = "Busca";
+          navTabs.append(tab1, tab2);
+
+          const panelTable = idoc.createElement("div");
+          panelTable.className = "panel-table";
+          const yearA1 = idoc.createElement("a");
+          yearA1.className = "btn btn-default";
+          yearA1.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2026";
+          yearA1.textContent = "2026";
+          const yearA2 = idoc.createElement("a");
+          yearA2.className = "btn btn-default";
+          yearA2.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2025";
+          yearA2.textContent = "2025";
+          panelTable.append(yearA1, yearA2);
+
+          sec.append(navTabs, panelTable, corpo, refDiv, videDiv);
+          wrap.appendChild(sec);
+          idoc.body.appendChild(wrap);
+
+          const win = iframe.contentWindow;
+          assertEqual(win.getComputedStyle(homeH2).display, "none", "#content > h2 oculto na página inicial");
+
+          const measure = (scale) => {
+            idoc.documentElement.style.setProperty("--tre-ce-reader-font-scale", String(scale));
+            return {
+              p: parseFloat(win.getComputedStyle(p).fontSize),
+              link: parseFloat(win.getComputedStyle(link).fontSize),
+              strong: parseFloat(win.getComputedStyle(strong).fontSize),
+              refDiv: parseFloat(win.getComputedStyle(refDiv).fontSize),
+              refP: parseFloat(win.getComputedStyle(refP).fontSize),
+              refA: parseFloat(win.getComputedStyle(refA).fontSize),
+              videDiv: parseFloat(win.getComputedStyle(videDiv).fontSize),
+              videP: parseFloat(win.getComputedStyle(videP).fontSize),
+              videA: parseFloat(win.getComputedStyle(videA).fontSize),
+              tab1: parseFloat(win.getComputedStyle(tab1).fontSize),
+              tab2: parseFloat(win.getComputedStyle(tab2).fontSize),
+              yearA1: parseFloat(win.getComputedStyle(yearA1).fontSize),
+              yearA2: parseFloat(win.getComputedStyle(yearA2).fontSize),
+            };
+          };
+
+          const s80 = measure(0.8);
+          const s100 = measure(1.0);
+          const s150 = measure(1.5);
+
+          assert(s80.link < s100.link && s100.link < s150.link, `Link do corpo deve escalar: ${JSON.stringify({ s80, s100, s150 })}`);
+          assert(Math.abs(s150.link - s150.p) < 0.2, `Link e parágrafo do corpo devem manter a mesma escala (${s150.link} vs ${s150.p})`);
+          assert(s80.strong < s100.strong && s100.strong < s150.strong, "Strong no corpo deve escalar");
+          assert(s80.refDiv < s100.refDiv && s100.refDiv < s150.refDiv, "div.leg-compilada-referencia deve escalar");
+          assert(s80.refP < s100.refP && s100.refP < s150.refP, "p dentro de div.leg-compilada-referencia deve escalar");
+          assert(s80.refA < s100.refA && s100.refA < s150.refA, "a dentro de div.leg-compilada-referencia deve escalar");
+          assert(s80.videDiv < s100.videDiv && s100.videDiv < s150.videDiv, "div.leg-compilada-vide deve escalar");
+          assert(s80.videP < s100.videP && s100.videP < s150.videP, "p dentro de div.leg-compilada-vide deve escalar");
+          assert(s80.videA < s100.videA && s100.videA < s150.videA, "a dentro de div.leg-compilada-vide deve escalar");
+          assert(s80.tab1 < s100.tab1 && s100.tab1 < s150.tab1, "#ancora-1-tab deve escalar");
+          assert(s80.tab2 < s100.tab2 && s100.tab2 < s150.tab2, "#ancora-2-tab deve escalar");
+          assert(s80.yearA1 < s100.yearA1 && s100.yearA1 < s150.yearA1, "a:nth-child(1) na Home deve escalar");
+          assert(s80.yearA2 < s100.yearA2 && s100.yearA2 < s150.yearA2, "a:nth-child(2) na Home deve escalar");
+        } finally {
+          iframe.remove();
+        }
+      });
+
+      test("Localizar texto no painel lateral: busca sem acentos, navegação entre ocorrências e restauração limpa do DOM", async () => {
+        const scriptResp = await fetch("../src/sidepanel-reader.js");
+        const scriptSource = await scriptResp.text();
+
+        window.__TRE_CE_TEST_MODE__ = true;
+        try {
+          new Function(scriptSource)();
+          const reader = window.__TRE_CE_SIDEPANEL_READER__;
+
+          const fakeDoc = document.implementation.createHTMLDocument("Resolução");
+          const sec = fakeDoc.createElement("section");
+          sec.id = "texto-conteudo";
+          const p1 = fakeDoc.createElement("p");
+          p1.textContent = "A Resolução TRE-CE disciplina o funcionamento interno.";
+          const p2 = fakeDoc.createElement("p");
+          const a = fakeDoc.createElement("a");
+          a.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024/r995";
+          a.textContent = "Resolução nº 995/2024";
+          p2.append("Alterada pela ", a, " e resolucao complementar.");
+          sec.append(p1, p2);
+          fakeDoc.body.appendChild(sec);
+
+          // Busca sem acento deve encontrar 3 ocorrências (Resolução, Resolução em link, resolucao)
+          const res = reader.highlightFindMatches(fakeDoc, "resolucao");
+          assertEqual(res.total, 3, "Total de ocorrências sem acento");
+          assertEqual(res.activeIndex, 1, "Primeira ocorrência ativa");
+          assertEqual(res.marks[0].classList.contains(reader.FIND_CURRENT_CLASS), true);
+          assertEqual(res.marks[1].parentElement, a, "Link preservado ao destacar texto interno");
+
+          // Avançar e voltar entre ocorrências
+          const idxNext = reader.focusFindMark(res.marks, 1);
+          assertEqual(idxNext, 1);
+          assertEqual(res.marks[1].classList.contains(reader.FIND_CURRENT_CLASS), true);
+          assertEqual(res.marks[0].classList.contains(reader.FIND_CURRENT_CLASS), false);
+
+          // Limpeza restaura o DOM original sem <mark>
+          const removed = reader.clearFindHighlights(fakeDoc);
+          assertEqual(removed, 3);
+          assertEqual(fakeDoc.querySelectorAll(`mark.${reader.FIND_MARK_CLASS}`).length, 0);
+          assertEqual(a.textContent, "Resolução nº 995/2024");
+          assertEqual(p1.textContent, "A Resolução TRE-CE disciplina o funcionamento interno.");
+        } finally {
+          delete window.__TRE_CE_TEST_MODE__;
+          delete window.__TRE_CE_SIDEPANEL_READER__;
+        }
+      });
+
+      test("Acessibilidade nativa (Web Speech API + temas/espaçamento/guia), rodapé limpo para o GitHub e conversão para edição", async () => {
+        const [htmlResp, readerResp] = await Promise.all([
+          fetch("../src/sidepanel.html"),
+          fetch("../src/sidepanel-reader.js"),
+        ]);
+        const sidepanelDoc = new DOMParser().parseFromString(await htmlResp.text(), "text/html");
+
+        // Rodapé compacto com link oficial para o projeto no GitHub
+        const footerLink = sidepanelDoc.getElementById("panel-footer-link");
+        assert(Boolean(footerLink), "Link no rodapé do painel lateral");
+        assertEqual(
+          footerLink.textContent.trim(),
+          "Projeto independente sem vínculo oficial com o TRE-CE",
+          "Rodapé padronizado do painel lateral"
+        );
+        assertEqual(
+          footerLink.getAttribute("href"),
+          "https://github.com/luthiano/tre-ce-legislacao-compilada-linker",
+          "Rodapé deve apontar para o GitHub do projeto"
+        );
+        assertEqual(footerLink.getAttribute("target"), "_blank");
+        assert(
+          (footerLink.getAttribute("rel") || "").includes("noopener"),
+          "Link do rodapé com rel=noopener"
+        );
+
+        // Conversão para endereço de edição no CMS (atalho secreto Alt + Abrir em nova aba)
+        assertEqual(
+          buildAdmEditUrl("https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-279-de-9-de-abril-de-2026?texto=compilado#art1"),
+          "https://adm.justicaeleitoral.jus.br/tre-ce/legislacao/compilada/portaria/2026/portaria-no-279-de-9-de-abril-de-2026"
+        );
+        assertEqual(
+          buildAdmEditUrl("https://www.tre-ce.jus.br/legislacao/compilada/"),
+          "https://adm.justicaeleitoral.jus.br/tre-ce/legislacao/compilada"
+        );
+        assertEqual(buildAdmEditUrl("https://www.planalto.gov.br/ccivil_03/leis/l9504.htm"), null);
+
+        // Voz nativa: escolha de voz PT-BR e segmentação de texto longo
+        const chosenVoice = pickPreferredPortugueseVoice([
+          { name: "English US", lang: "en-US", localService: true },
+          { name: "Microsoft Maria - Portuguese (Brazil)", lang: "pt-BR", localService: true },
+          { name: "Microsoft Francisca Online (Natural) - Portuguese (Brazil)", lang: "pt-BR", localService: false },
+        ]);
+        assert(chosenVoice && chosenVoice.name.includes("Francisca"), "Deve priorizar voz neural PT-BR quando disponível");
+
+        const longNorm =
+          "PORTARIA Nº 279/2026.\n\n" +
+          "Art. 1º Fica instituída a política de acessibilidade no âmbito do Tribunal Regional Eleitoral do Ceará, observadas as normas gerais aplicáveis ao atendimento ao público e aos sistemas internos de consulta normativa. " +
+          "Parágrafo único. As unidades administrativas deverão observar os padrões de contraste, legibilidade e leitura assistida em todas as publicações eletrônicas oficiais.";
+        const chunks = splitTextIntoSpeechChunks(longNorm, 160);
+        assert(chunks.length >= 3, `Texto longo deve ser segmentado em blocos (obtido: ${chunks.length})`);
+        for (const chunk of chunks) {
+          assert(chunk.length <= 165, `Bloco excedeu limite seguro: ${chunk.length}`);
+        }
+
+        // Extração limpa para voz nativa + aplicação de Sépia, Alto Contraste, Espaçamento e Guia de leitura no reader
+        window.__TRE_CE_TEST_MODE__ = true;
+        try {
+          new Function(await readerResp.text())();
+          const reader = window.__TRE_CE_SIDEPANEL_READER__;
+
+          const fakeDoc = document.implementation.createHTMLDocument("Norma");
+          const sec = fakeDoc.createElement("section");
+          sec.id = "texto-conteudo";
+          const btnGroup = fakeDoc.createElement("div");
+          btnGroup.className = "btn-group";
+          btnGroup.textContent = "Texto consolidado Texto compilado";
+          const h1 = fakeDoc.createElement("h1");
+          h1.textContent = "PORTARIA Nº 279/2026";
+          const p1 = fakeDoc.createElement("p");
+          p1.textContent = "Art. 1º Disposição de teste para leitura em voz alta.";
+          sec.append(btnGroup, h1, p1);
+          fakeDoc.body.appendChild(sec);
+
+          const pagePayload = reader.extractReadableSpeechPayload(fakeDoc, { getSelection: () => ({ toString: () => "" }) });
+          assertEqual(pagePayload.source, "page");
+          assert(pagePayload.text.includes("PORTARIA Nº 279/2026"), "Título incluído na leitura");
+          assert(pagePayload.text.includes("Art. 1º Disposição de teste"), "Corpo incluído na leitura");
+          assert(!pagePayload.text.includes("Texto consolidado"), "Botões de alternância ignorados na leitura");
+
+          const selPayload = reader.extractReadableSpeechPayload(fakeDoc, { getSelection: () => ({ toString: () => "  Art. 1º selecionado  " }) });
+          assertEqual(selPayload.source, "selection");
+          assertEqual(selPayload.text, "Art. 1º selecionado");
+
+          // Aplicação de Sépia + Espaçamento + Guia de leitura
+          reader.applyReaderPreferences(fakeDoc, {
+            fontScale: 120,
+            theme: "sepia",
+            comfortableSpacing: true,
+            readingGuide: true,
+          });
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.SEPIA_CLASS), true);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.DARK_CLASS), false);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.HC_CLASS), false);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.SPACING_CLASS), true);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.GUIDE_CLASS), true);
+          assert(Boolean(fakeDoc.getElementById(reader.GUIDE_ELEMENT_ID)), "Elemento do guia de leitura criado no DOM");
+
+          // Alternância para Alto Contraste e desligamento do guia
+          reader.applyReaderPreferences(fakeDoc, {
+            fontScale: 100,
+            theme: "high-contrast",
+            comfortableSpacing: false,
+            readingGuide: false,
+          });
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.HC_CLASS), true);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.SEPIA_CLASS), false);
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.SPACING_CLASS), false);
+          assertEqual(fakeDoc.getElementById(reader.GUIDE_ELEMENT_ID), null, "Elemento do guia removido ao desligar");
+
+          // Detecção de Home da Legislação Compilada
+          assertEqual(reader.isLegislacaoHomeUrl("https://www.tre-ce.jus.br/legislacao/compilada"), true);
+          assertEqual(reader.isLegislacaoHomeUrl("https://www.tre-ce.jus.br/legislacao/compilada/"), true);
+          assertEqual(reader.isLegislacaoHomeUrl("https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-279"), false);
+        } finally {
+          delete window.__TRE_CE_TEST_MODE__;
+          delete window.__TRE_CE_SIDEPANEL_READER__;
+        }
+      });
+
+      test("Sugestão 1: Índice Inteligente de Artigos, salto rápido e citação cirúrgica com Text Fragments", async () => {
+        // 1. Formatação pura de citação cirúrgica e URL Text Fragment (com escape de hífen %2D)
+        assertEqual(normalizeArticleLookupKey("Art. 35-A"), "35-a");
+        assertEqual(normalizeArticleLookupKey("1º"), "1");
+        assertEqual(normalizeArticleLookupKey("042."), "42");
+
+        const normRes = {
+          rotulo: "Resolução TRE-CE nº 708/2018",
+          url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018#antigo",
+        };
+        const fragUrl = buildTextFragmentUrl(normRes.url, "Art. 35-A Compete à Ouvidoria Regional Eleitoral");
+        assert(fragUrl.includes("#:~:text="), "URL deve conter Text Fragment");
+        assert(fragUrl.includes("35%2DA"), "Hífen deve ser escapado como %2D no Text Fragment");
+        assert(!fragUrl.includes("#antigo"), "Hash anterior deve ser removido");
+
+        const citArt = buildSurgicalCitation(normRes, {
+          article: "42",
+          fragmentText: "Art. 42 Compete ao relator dirigir o processo",
+        });
+        assertEqual(citArt.rotulo, "art. 42 da Resolução TRE-CE nº 708/2018");
+        assert(citArt.html.includes("#:~:text="), "HTML da citação contém Text Fragment");
+
+        const citPar = buildSurgicalCitation(normRes, {
+          article: "42",
+          paragraph: "§ 2º",
+          fragmentText: "§ 2º Não podem fazer parte do Pleno cônjuges",
+        });
+        assertEqual(citPar.rotulo, "art. 42, § 2º, da Resolução TRE-CE nº 708/2018");
+
+        const citFull = buildSurgicalCitation(normRes, {
+          article: "2",
+          paragraph: "§ 1º",
+          inciso: "I",
+          alinea: "a",
+          fragmentText: "a) de dois juízes dentre os desembargadores",
+        });
+        assertEqual(citFull.rotulo, 'art. 2º, § 1º, I, "a", da Resolução TRE-CE nº 708/2018');
+
+        const citProv = buildSurgicalCitation(
+          {
+            rotulo: "Provimento CRE-CE nº 6/2026",
+            url: "https://www.tre-ce.jus.br/legislacao/compilada/provimento-cre/2026/provimento-6",
+          },
+          { article: "4", paragraph: "parágrafo único", fragmentText: "Parágrafo único. A correição será anual." }
+        );
+        assertEqual(citProv.rotulo, "art. 4º, parágrafo único, do Provimento CRE-CE nº 6/2026");
+
+        // 2. Extração de sumário (Títulos/Capítulos em 2 parágrafos + deduplicação de artigo tachado + hierarquia)
+        const readerResp = await fetch("../src/sidepanel-reader.js");
+        window.__TRE_CE_TEST_MODE__ = true;
+        try {
+          new Function(await readerResp.text())();
+          const reader = window.__TRE_CE_SIDEPANEL_READER__;
+
+          const fakeDoc = document.implementation.createHTMLDocument("RESOLUÇÃO Nº 708/2018");
+          const sec = fakeDoc.createElement("section");
+          sec.id = "texto-conteudo";
+          sec.className = "leg-compilada-ato";
+          const corpo = fakeDoc.createElement("div");
+          corpo.className = "leg-compilada-corpo";
+
+          const addP = (text, opts = {}) => {
+            const p = fakeDoc.createElement("p");
+            if (opts.struck) {
+              const sp = fakeDoc.createElement("span");
+              sp.setAttribute("style", "text-decoration: line-through;");
+              sp.textContent = text;
+              p.appendChild(sp);
+            } else {
+              p.textContent = text;
+            }
+            corpo.appendChild(p);
+            return p;
+          };
+
+          addP("TÍTULO I");
+          addP("DA ORGANIZAÇÃO E DA COMPETÊNCIA DO TRIBUNAL");
+          addP("CAPÍTULO I");
+          addP("DA COMPOSIÇÃO");
+          const pArt1 = addP("Art. 1º Este Regimento estabelece a composição do Tribunal.");
+          const pArt2Old = addP("Art. 2º Redação original revogada.", { struck: true });
+          const pArt2New = addP("Art. 2º O Tribunal compõe-se de sete membros: (Redação dada pela Resolução TRE-CE nº 995/2024)");
+          const pInc1 = addP("I – mediante eleição, pelo voto secreto:");
+          const pAlA = addP("a) de dois juízes dentre os desembargadores;");
+          const pPar2 = addP("§ 2º Não podem fazer parte do Pleno cônjuges.");
+          const pArt15Rev = addP("Art. 15. Dispositivo integralmente revogado. (Revogado pela Resolução TRE-CE nº 963/2023)", { struck: true });
+          const pArt35A = addP("Art. 35-A. Compete à Ouvidoria Regional Eleitoral atuar no recebimento de manifestações.");
+
+          sec.appendChild(corpo);
+          fakeDoc.body.appendChild(sec);
+
+          const outline = reader.extractNormOutline(fakeDoc);
+          assertEqual(outline.headings.length, 2, "Deve combinar TÍTULO I e CAPÍTULO I com seus subtítulos");
+          assertEqual(outline.headings[0].label, "TÍTULO I");
+          assert(outline.headings[0].subtitle.includes("ORGANIZAÇÃO"), "Subtítulo capturado do parágrafo seguinte");
+          assertEqual(outline.headings[1].label, "CAPÍTULO I");
+          assertEqual(outline.headings[1].subtitle, "DA COMPOSIÇÃO");
+
+          assertEqual(outline.articles.length, 4, "Artigos deduplicados (1, 2 vigente, 15 revogado, 35-A)");
+          const art2Entry = findArticleMatch(outline.articles, "2");
+          assert(art2Entry && !art2Entry.revoked, "Art. 2º deve apontar para a redação vigente");
+          assertEqual(art2Entry.id, pArt2New.dataset.treCeNodeId, "Nó indexado é o Art. 2º vigente");
+          assertEqual(pArt2Old.querySelectorAll(`.${reader.ART_CITE_BTN_CLASS}`).length, 0, "Sem botão duplicado no Art. 2º tachado");
+          assertEqual(pArt2New.querySelectorAll(`.${reader.ART_CITE_BTN_CLASS}`).length, 1, "Botão discreto § injetado no Art. 2º vigente");
+
+          const art15Entry = findArticleMatch(outline.articles, "15");
+          assert(art15Entry && art15Entry.revoked, "Art. 15 totalmente revogado permanece indexado como revogado");
+
+          // Hierarquia reconstruída para alínea e parágrafo
+          const ctxAlA = reader.extractDeviceContextForElement(pAlA, fakeDoc);
+          assertEqual(ctxAlA.artKey, "2");
+          assertEqual(ctxAlA.inciso, "I");
+          assertEqual(ctxAlA.alinea, "a");
+          assertEqual(ctxAlA.paragraph, "");
+          assertEqual(ctxAlA.shortLabel, 'art. 2º, I, "a"');
+
+          const ctxPar2 = reader.extractDeviceContextForElement(pPar2, fakeDoc);
+          assertEqual(ctxPar2.artKey, "2");
+          assertEqual(ctxPar2.paragraph, "§ 2º");
+          assertEqual(ctxPar2.inciso, "");
+          assertEqual(ctxPar2.shortLabel, "art. 2º, § 2º");
+
+          // Salto rápido por número de artigo (Art. 35-A)
+          const jumpRes = reader.jumpToOutlineNode(fakeDoc, { artQuery: "35-a" });
+          assertEqual(jumpRes.found, true);
+          assertEqual(jumpRes.label, "Art. 35-A");
+          assertEqual(pArt35A.classList.contains(reader.JUMP_FLASH_CLASS), true);
+
+          // Botão inline § não contamina leitura em voz alta nem busca Ctrl+F
+          const ttsPayload = reader.extractReadableSpeechPayload(fakeDoc, { getSelection: () => ({ toString: () => "" }) });
+          assert(!ttsPayload.text.includes("§\n") && !ttsPayload.text.endsWith("§"), "Voz nativa ignora botão §");
+          const findRes = reader.highlightFindMatches(fakeDoc, "§");
+          assertEqual(findRes.total, 1, "Localizar só encontra o § 2º real do texto, ignorando botões § injetados");
+        } finally {
+          delete window.__TRE_CE_TEST_MODE__;
+          delete window.__TRE_CE_SIDEPANEL_READER__;
+        }
+      });
+
+      test("Sugestão 3: Raio-X Normativo (conexões, status Vigente/Revogada no cache e destaque visual de histórico)", async () => {
+        // 1. Cruzamento com o cache local da API (revogação integral vs parcial)
+        const cachedNorms = [
+          normalizeApiRecord(
+            {
+              titulo: "PORTARIA Nº 861, DE 29 DE OUTUBRO DE 2026",
+              ementa: "Designa magistrado para zona eleitoral.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-861-de-29-de-outubro-de-2026",
+            },
+            ORIGINS.TRE_CE,
+            { fallbackYear: "2026" }
+          ),
+          normalizeApiRecord(
+            {
+              titulo: "PORTARIA Nº 873, DE 4 DE NOVEMBRO DE 2026",
+              ementa: "Revoga a Portaria TRE-CE nº 861/2026 e designa outro magistrado.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-873-de-4-de-novembro-de-2026",
+            },
+            ORIGINS.TRE_CE,
+            { fallbackYear: "2026" }
+          ),
+          normalizeApiRecord(
+            {
+              titulo: "RESOLUÇÃO Nº 640, DE 16 DE SETEMBRO DE 2016",
+              descricao: "Regula o procedimento de diárias.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2016/resolucao-no-640-de-16-de-setembro-de-2016",
+            },
+            ORIGINS.RESOLUCOES,
+            { fallbackYear: "2016" }
+          ),
+          normalizeApiRecord(
+            {
+              titulo: "RESOLUÇÃO Nº 719, DE 18 DE SETEMBRO DE 2018",
+              descricao: "Revoga o § 2º do art. 12 da Resolução TRE-CE nº 640/2016.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-719-de-18-de-setembro-de-2018",
+            },
+            ORIGINS.RESOLUCOES,
+            { fallbackYear: "2018" }
+          ),
+          normalizeApiRecord(
+            {
+              titulo: "RESOLUÇÃO Nº 995, DE 26 DE JANEIRO DE 2024",
+              descricao: "Altera o Regimento Interno.",
+              url: "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024/resolucao-no-995-de-26-de-janeiro-de-2024",
+            },
+            ORIGINS.RESOLUCOES,
+            { fallbackYear: "2024" }
+          ),
+        ];
+
+        const revIdx = buildRevocationIndex(cachedNorms);
+        assert(revIdx.revocationsByKey.has("portaria:861/2026"), "Revogação integral de Portaria 861/2026 detectada");
+        assert(!revIdx.revocationsByKey.has("resolucao:640/2016"), "Revogação parcial de § 2º não deve marcar Resolução 640/2016 como revogada");
+
+        // 2. Extração de conexões e anotação de histórico no HTML da norma
+        const [readerResp, htmlResp] = await Promise.all([
+          fetch("../src/sidepanel-reader.js"),
+          fetch("../src/sidepanel.html"),
+        ]);
+        const spDoc = new DOMParser().parseFromString(await htmlResp.text(), "text/html");
+        assert(Boolean(spDoc.getElementById("norm-tools-bar")), "Barra contextual da norma presente");
+        assert(Boolean(spDoc.getElementById("jump-art-input")), "Campo Ir p/ Art. presente");
+        assert(Boolean(spDoc.getElementById("btn-outline")), "Botão Índice presente");
+        assert(Boolean(spDoc.getElementById("outline-drawer")), "Gaveta Índice presente");
+        assert(Boolean(spDoc.getElementById("btn-xray")), "Botão Raio-X presente");
+        assert(Boolean(spDoc.getElementById("xray-drawer")), "Gaveta Raio-X presente");
+        assert(Boolean(spDoc.getElementById("btn-history-toggle")), "Botão Destacar histórico presente");
+
+        window.__TRE_CE_TEST_MODE__ = true;
+        try {
+          new Function(await readerResp.text())();
+          const reader = window.__TRE_CE_SIDEPANEL_READER__;
+
+          const pageUrl = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2018/resolucao-no-708-de-2-de-agosto-de-2018";
+          const fakeDoc = document.implementation.createHTMLDocument("Regimento Interno");
+          const sec = fakeDoc.createElement("section");
+          sec.id = "texto-conteudo";
+          sec.className = "leg-compilada-ato";
+          const corpo = fakeDoc.createElement("div");
+          corpo.className = "leg-compilada-corpo";
+
+          // Parágrafo alterado que também cita uma Lei externa
+          const pAltered = fakeDoc.createElement("p");
+          const aLei = fakeDoc.createElement("a");
+          aLei.href = "https://www.planalto.gov.br/ccivil_03/leis/l9504.htm";
+          aLei.textContent = "Lei nº 9.504/1997";
+          const aRes995 = fakeDoc.createElement("a");
+          aRes995.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2024/resolucao-no-995-de-26-de-janeiro-de-2024";
+          aRes995.textContent = "Resolução TRE-CE nº 995/2024";
+          pAltered.append("Art. 2º Nos termos da ", aLei, ", aplica-se o disposto. (Redação dada pela ", aRes995, ")");
+
+          // Parágrafo incluído citando portaria revogada + self-link
+          const pIncluded = fakeDoc.createElement("p");
+          const aPort861 = fakeDoc.createElement("a");
+          aPort861.href = "https://www.tre-ce.jus.br/legislacao/compilada/portaria/2026/portaria-no-861-de-29-de-outubro-de-2026";
+          aPort861.textContent = "Portaria TRE-CE nº 861/2026";
+          const aSelf = fakeDoc.createElement("a");
+          aSelf.href = pageUrl;
+          aSelf.textContent = "deste Regimento";
+          pIncluded.append("§ 1º Observada a ", aPort861, " e o art. 1º ", aSelf, ". (Incluído pela Resolução TRE-CE nº 1.076/2025)");
+
+          // Parágrafo revogado tachado
+          const pRev = fakeDoc.createElement("p");
+          const sRev = fakeDoc.createElement("span");
+          sRev.setAttribute("style", "text-decoration: line-through;");
+          sRev.textContent = "§ 2º Texto antigo revogado.";
+          pRev.appendChild(sRev);
+
+          // Nota Vide callout
+          const pVide = fakeDoc.createElement("p");
+          pVide.className = "callout";
+          const aRes640 = fakeDoc.createElement("a");
+          aRes640.href = "https://www.tre-ce.jus.br/legislacao/compilada/resolucao/2016/resolucao-no-640-de-16-de-setembro-de-2016";
+          aRes640.textContent = "Resolução TRE-CE nº 640/2016";
+          pVide.append("ℹ️ Vide ", aRes640, ".");
+
+          corpo.append(pAltered, pIncluded, pRev, pVide);
+          sec.appendChild(corpo);
+          fakeDoc.body.appendChild(sec);
+
+          const rawConns = reader.extractNormConnections(fakeDoc, pageUrl);
+          assert(!rawConns.some((c) => c.url === pageUrl), "Auto-referência à própria norma deve ser ignorada");
+          const enriched = enrichNormConnections(rawConns, cachedNorms);
+
+          const c995 = enriched.find((c) => c.url.includes("resolucao-no-995"));
+          assertEqual(c995?.role, "alteradora", "Resolução 995/2024 classificada como alteradora");
+          assertEqual(c995?.status, "vigente", "Resolução 995/2024 marcada como Vigente via cache");
+
+          const cLei = enriched.find((c) => c.url.includes("l9504"));
+          assertEqual(cLei?.role, "citada", "Lei 9.504/1997 no meio do parágrafo não confundida com alteradora");
+          assertEqual(cLei?.status, "externa");
+          assertEqual(cLei?.statusLabel, "Planalto");
+
+          const c861 = enriched.find((c) => c.url.includes("portaria-no-861"));
+          assertEqual(c861?.status, "revogada", "Portaria 861/2026 sinalizada como Revogada pelo cruzamento do cache");
+          assert(c861?.statusDetail.includes("873/2026"), "Detalhe informa a norma revogadora");
+
+          const c640 = enriched.find((c) => c.url.includes("resolucao-no-640"));
+          assertEqual(c640?.role, "vide", "Resolução 640/2016 em callout classificada como Vide");
+          assertEqual(c640?.status, "vigente", "Resolução 640/2016 permanece Vigente (revogação apenas parcial)");
+
+          const histCounts = reader.annotateNormHistory(fakeDoc);
+          assertEqual(histCounts.altered, 1, "1 bloco alterado");
+          assertEqual(histCounts.included, 1, "1 bloco incluído");
+          assertEqual(histCounts.revoked, 1, "1 bloco revogado");
+          assertEqual(histCounts.vide, 1, "1 bloco Vide");
+          assertEqual(histCounts.total, 4, "Total de 4 marcas históricas");
+          assertEqual(pAltered.classList.contains(reader.HIST_ALTERED_CLASS), true);
+          assertEqual(pIncluded.classList.contains(reader.HIST_INCLUDED_CLASS), true);
+          assertEqual(pRev.classList.contains(reader.HIST_REVOKED_CLASS), true);
+          assertEqual(pVide.classList.contains(reader.HIST_VIDE_CLASS), true);
+
+          reader.applyReaderPreferences(fakeDoc, { highlightHistory: true });
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.HISTORY_ON_CLASS), true);
+          reader.applyReaderPreferences(fakeDoc, { highlightHistory: false });
+          assertEqual(fakeDoc.documentElement.classList.contains(reader.HISTORY_ON_CLASS), false);
+
+          // Persistência de highlightHistory em sidepanel-prefs.js
+          const mem2 = {};
+          const mockStorage2 = {
+            async get(k) { return { [k]: mem2[k] }; },
+            async set(obj) { Object.assign(mem2, obj); },
+          };
+          await writeSidePanelPrefs({ highlightHistory: true }, mockStorage2);
+          const loaded2 = await readSidePanelPrefs(mockStorage2);
+          assertEqual(loaded2.highlightHistory, true, "highlightHistory persistido no storage");
+        } finally {
+          delete window.__TRE_CE_TEST_MODE__;
+          delete window.__TRE_CE_SIDEPANEL_READER__;
+        }
+      });
+
+      test("Botão Base de normas na barra do painel lateral (próximo ao Início) e atalho Alt+Shift+L mantido", async () => {
+        const [manifestResp, htmlResp, jsResp, bgResp] = await Promise.all([
+          fetch("../manifest.json"),
+          fetch("../src/sidepanel.html"),
+          fetch("../src/sidepanel.js"),
+          fetch("../src/background.js"),
+        ]);
+        const manifest = await manifestResp.json();
+        const sidepanelDoc = new DOMParser().parseFromString(await htmlResp.text(), "text/html");
+        const sidepanelJs = await jsResp.text();
+        const backgroundJs = await bgResp.text();
+
+        assertEqual(
+          manifest.commands?._execute_action?.suggested_key?.default,
+          "Alt+Shift+L",
+          "Atalho Alt+Shift+L mantido para a janela suspensa da Base de normas"
+        );
+
+        const btnHome = sidepanelDoc.getElementById("btn-home");
+        const btnNormsBase = sidepanelDoc.getElementById("btn-norms-base");
+        assert(Boolean(btnHome), "Botão Início presente na barra");
+        assert(Boolean(btnNormsBase), "Botão Base de normas presente na barra");
+        assertEqual(
+          btnHome.nextElementSibling?.id,
+          "btn-norms-base",
+          "Botão Base de normas deve ficar imediatamente ao lado do botão Início"
+        );
+        assertEqual(btnNormsBase.getAttribute("aria-label"), "Base de normas");
+        assert(
+          (btnNormsBase.getAttribute("title") || "").includes("Base de normas"),
+          "Tooltip deve identificar Base de normas"
+        );
+        assert(
+          (btnNormsBase.getAttribute("title") || "").includes("Alt+Shift+L"),
+          "Tooltip deve indicar o atalho Alt+Shift+L"
+        );
+        assert(Boolean(btnNormsBase.querySelector("svg")), "Ícone SVG sugestivo presente no botão Base de normas");
+
+        assert(
+          sidepanelJs.includes("chrome.action?.openPopup") && sidepanelJs.includes("chrome.action.openPopup"),
+          "sidepanel.js deve abrir a janela suspensa nativa via chrome.action.openPopup"
+        );
+        assert(
+          sidepanelJs.includes("OPEN_SEARCH_WINDOW_FROM_SIDEPANEL") &&
+            backgroundJs.includes("OPEN_SEARCH_WINDOW_FROM_SIDEPANEL"),
+          "Fallback via service worker configurado para navegadores sem chrome.action.openPopup"
+        );
       });
 
       let passed = 0;
