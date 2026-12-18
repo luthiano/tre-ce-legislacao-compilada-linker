@@ -4,6 +4,11 @@
 (() => {
   if (window.__TRE_CE_LINKER_BRIDGE__) return;
 
+  const host = String(window.location?.hostname || "").toLowerCase();
+  if (host === "adm.justicaeleitoral.jus.br" || host.endsWith(".adm.justicaeleitoral.jus.br")) {
+    return;
+  }
+
   function looksLikeSeiContext() {
     const href = String(window.location?.href || "").toLowerCase();
     if (
