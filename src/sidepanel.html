@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Legislação Compilada do TRE-CE</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div class="panel-app">
+      <header class="panel-header">
+        <nav class="panel-toolbar" aria-label="Navegação da Legislação Compilada">
+          <button id="btn-back" type="button" class="tool-btn" title="Voltar" aria-label="Voltar" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+            </svg>
+          </button>
+          <button id="btn-forward" type="button" class="tool-btn" title="Avançar" aria-label="Avançar" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" />
+            </svg>
+          </button>
+          <button id="btn-home" type="button" class="tool-btn" title="Início da Legislação Compilada" aria-label="Ir para o início da Legislação Compilada">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+            </svg>
+          </button>
+          <button
+            id="btn-norms-base"
+            type="button"
+            class="tool-btn tool-btn-norms-base"
+            title="Base de normas — pesquisar pela API (Alt+Shift+L)"
+            aria-label="Base de normas"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 3C7.58 3 4 4.79 4 7v10c0 2.21 3.58 4 8 4s8-1.79 8-4V7c0-2.21-3.58-4-8-4zm0 2c3.87 0 6 1.24 6 2s-2.13 2-6 2-6-1.24-6-2 2.13-2 6-2zm0 14c-3.87 0-6-1.24-6-2v-2.23c1.61.78 3.72 1.23 6 1.23s4.39-.45 6-1.23V17c0 .76-2.13 2-6 2zm0-5c-3.87 0-6-1.24-6-2V9.77c1.61.78 3.72 1.23 6 1.23s4.39-.45 6-1.23V12c0 .76-2.13 2-6 2z"
+              />
+            </svg>
+          </button>
+          <button id="btn-reload" type="button" class="tool-btn" title="Recarregar página" aria-label="Recarregar página">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+            </svg>
+          </button>
+          <button
+            id="btn-find"
+            type="button"
+            class="tool-btn tool-btn-find"
+            title="Localizar texto na página (Ctrl+F)"
+            aria-label="Localizar texto na página"
+            aria-expanded="false"
+            aria-controls="find-bar"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+            </svg>
+          </button>
+
+          <button
+            id="btn-toggle-favorite"
+            type="button"
+            class="tool-btn tool-btn-star"
+            title="Abra uma norma específica para favoritar"
+            aria-label="Favoritar norma aberta"
+            aria-pressed="false"
+            disabled
+          >
+            <span id="toggle-fav-glyph" class="toggle-star-glyph" aria-hidden="true">☆</span>
+          </button>
+
+          <button id="btn-favorites" type="button" class="tool-btn tool-btn-fav" aria-expanded="false" aria-controls="favorites-drawer" title="Abrir lista de normas favoritas">
+            <span class="star-glyph" aria-hidden="true">★</span>
+            <span class="fav-label">Favoritas</span>
+            <span id="fav-count" class="fav-count">0</span>
+          </button>
+
+          <button id="btn-open-tab" type="button" class="tool-btn" title="Abrir em nova aba" aria-label="Abrir página atual em nova aba">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
+            </svg>
+          </button>
+        </nav>
+
+        <div class="panel-a11y-bar" role="toolbar" aria-label="Recursos de acessibilidade de leitura">
+          <div class="font-controls" role="group" aria-label="Tamanho do texto da norma">
+            <button id="btn-font-dec" type="button" class="a11y-btn" title="Reduzir tamanho do texto" aria-label="Reduzir tamanho do texto">A-</button>
+            <button id="btn-font-reset" type="button" class="a11y-btn a11y-scale-btn" title="Restaurar tamanho padrão (100%)" aria-label="Restaurar tamanho do texto para 100%">100%</button>
+            <button id="btn-font-inc" type="button" class="a11y-btn" title="Aumentar tamanho do texto" aria-label="Aumentar tamanho do texto">A+</button>
+          </div>
+
+          <div class="a11y-actions">
+            <button id="btn-theme-toggle" type="button" class="a11y-btn a11y-theme-btn" title="Alternar para modo escuro" aria-label="Alternar entre modo claro e escuro" aria-pressed="false">
+              <span id="theme-icon" aria-hidden="true">🌙</span>
+              <span id="theme-label" class="theme-label">Escuro</span>
+            </button>
+
+            <button
+              id="btn-a11y-info"
+              type="button"
+              class="a11y-btn a11y-info-btn"
+              title="Recursos de acessibilidade: voz nativa e conforto visual"
+              aria-label="Abrir recursos de acessibilidade"
+              aria-expanded="false"
+              aria-controls="a11y-drawer"
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" class="a11y-icon">
+                <path fill="currentColor" d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2z" />
+              </svg>
+              <span class="a11y-info-label">Acessibilidade</span>
+              <span class="a11y-info-short" aria-hidden="true">Acessib.</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="norm-tools-bar" class="panel-norm-bar" role="toolbar" aria-label="Ferramentas da norma aberta" hidden>
+          <form id="jump-art-form" class="jump-art-form" novalidate>
+            <input
+              id="jump-art-input"
+              type="text"
+              class="jump-art-input"
+              placeholder="Ir p/ Art."
+              autocomplete="off"
+              spellcheck="false"
+              title="Digite o número do artigo (ex.: 42 ou 35-A) e pressione Enter"
+              aria-label="Ir para artigo número"
+            />
+          </form>
+
+          <div class="norm-tools-actions">
+            <button
+              id="btn-outline"
+              type="button"
+              class="norm-btn"
+              title="Índice inteligente de títulos, artigos e citação cirúrgica"
+              aria-label="Abrir índice da norma"
+              aria-expanded="false"
+              aria-controls="outline-drawer"
+            >
+              <span class="norm-btn-label">Índice</span>
+              <span id="outline-count" class="norm-count">0</span>
+            </button>
+
+            <button
+              id="btn-xray"
+              type="button"
+              class="norm-btn"
+              title="Raio-X normativo: conexões citadas, vigência e alterações"
+              aria-label="Abrir raio-x normativo"
+              aria-expanded="false"
+              aria-controls="xray-drawer"
+            >
+              <span class="norm-btn-label">Raio-X</span>
+              <span id="xray-count" class="norm-count">0</span>
+            </button>
+
+            <button
+              id="btn-history-toggle"
+              type="button"
+              class="norm-btn norm-btn-history"
+              title="Destacar visualmente dispositivos revogados, alterados, incluídos e notas Vide"
+              aria-label="Alternar destaque visual do histórico de alterações"
+              aria-pressed="false"
+            >
+              <span class="norm-btn-label">Histórico</span>
+              <span id="history-count" class="norm-count" hidden>0</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <section id="find-bar" class="find-bar" hidden aria-label="Localizar texto na página">
+        <div class="find-input-wrap">
+          <input
+            id="find-input"
+            type="search"
+            class="find-input"
+            placeholder="Localizar na norma..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Texto para localizar na página aberta"
+          />
+          <span id="find-count" class="find-count" aria-live="polite"></span>
+        </div>
+        <div class="find-actions" role="group" aria-label="Navegação entre ocorrências">
+          <button id="btn-find-prev" type="button" class="find-btn" title="Ocorrência anterior (Shift+Enter)" aria-label="Ocorrência anterior" disabled>▲</button>
+          <button id="btn-find-next" type="button" class="find-btn" title="Próxima ocorrência (Enter)" aria-label="Próxima ocorrência" disabled>▼</button>
+          <button id="btn-find-close" type="button" class="find-btn find-close" title="Fechar busca (Esc)" aria-label="Fechar busca">&times;</button>
+        </div>
+      </section>
+
+      <section id="a11y-drawer" class="a11y-drawer" hidden aria-label="Recursos de acessibilidade disponíveis">
+        <div class="drawer-header">
+          <strong>Recursos de acessibilidade</strong>
+          <button id="btn-close-a11y" type="button" class="drawer-close" aria-label="Fechar recursos de acessibilidade">&times;</button>
+        </div>
+
+        <div class="a11y-card">
+          <div class="a11y-card-title">Leitura em voz alta (nativa do navegador)</div>
+          <p id="tts-status" class="a11y-card-desc" aria-live="polite">
+            Lê o trecho selecionado ou o inteiro teor da norma usando a voz em português do navegador.
+          </p>
+          <div class="a11y-card-actions a11y-tts-controls">
+            <button id="btn-tts-play" type="button" class="a11y-action-btn" aria-pressed="false">
+              ▶ Ouvir
+            </button>
+            <button id="btn-tts-stop" type="button" class="a11y-action-btn" disabled>
+              ■ Parar
+            </button>
+            <label class="a11y-rate-wrap" for="tts-rate">
+              <span class="a11y-rate-label">Vel.</span>
+              <select id="tts-rate" class="a11y-rate-select" aria-label="Velocidade da leitura em voz alta">
+                <option value="0.85">0,85x</option>
+                <option value="1" selected>1,0x</option>
+                <option value="1.25">1,25x</option>
+                <option value="1.5">1,5x</option>
+                <option value="1.75">1,75x</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="a11y-card">
+          <div class="a11y-card-title">Conforto visual e leitura</div>
+          <div class="a11y-theme-grid" role="group" aria-label="Tema visual de leitura">
+            <button type="button" class="a11y-choice-btn" data-theme-choice="light" aria-pressed="true">Claro</button>
+            <button type="button" class="a11y-choice-btn" data-theme-choice="sepia" aria-pressed="false">Sépia</button>
+            <button type="button" class="a11y-choice-btn" data-theme-choice="dark" aria-pressed="false">Escuro</button>
+            <button type="button" class="a11y-choice-btn" data-theme-choice="high-contrast" aria-pressed="false">Alto contraste</button>
+          </div>
+
+          <div class="a11y-toggle-list">
+            <button id="btn-toggle-spacing" type="button" class="a11y-toggle-btn" aria-pressed="false">
+              <span class="a11y-toggle-title">Espaçamento confortável</span>
+              <span class="a11y-toggle-state" id="spacing-state">Desligado</span>
+            </button>
+            <button id="btn-toggle-guide" type="button" class="a11y-toggle-btn" aria-pressed="false">
+              <span class="a11y-toggle-title">Guia de leitura (régua no cursor)</span>
+              <span class="a11y-toggle-state" id="guide-state">Desligado</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="a11y-drawer-footer">
+          <span class="a11y-shortcuts-hint">
+            <kbd>Ctrl</kbd> + rolagem (fonte) · <kbd>Ctrl+F</kbd> (localizar)
+          </span>
+          <button id="btn-a11y-reset" type="button" class="a11y-reset-btn">Restaurar padrões</button>
+        </div>
+      </section>
+
+      <section id="outline-drawer" class="intel-drawer" hidden aria-label="Índice inteligente de títulos e artigos">
+        <div class="drawer-header">
+          <strong>Índice da norma</strong>
+          <button id="btn-close-outline" type="button" class="drawer-close" aria-label="Fechar índice">&times;</button>
+        </div>
+
+        <div class="intel-search-row">
+          <input
+            id="outline-filter"
+            type="search"
+            class="intel-filter-input"
+            placeholder="Filtrar títulos ou saltar para art. (ex.: 42)..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Filtrar estrutura ou número de artigo"
+          />
+        </div>
+
+        <div class="intel-tabs" role="tablist" aria-label="Visualização do índice">
+          <button id="btn-outline-tab-structure" type="button" class="intel-tab-btn" role="tab" aria-selected="true" data-outline-tab="structure">
+            Estrutura <span id="outline-headings-badge" class="intel-tab-count">0</span>
+          </button>
+          <button id="btn-outline-tab-articles" type="button" class="intel-tab-btn" role="tab" aria-selected="false" data-outline-tab="articles">
+            Artigos <span id="outline-articles-badge" class="intel-tab-count">0</span>
+          </button>
+        </div>
+
+        <p id="outline-empty" class="drawer-empty" hidden>
+          Nenhum título ou artigo detectado nesta página.
+        </p>
+        <ul id="outline-list" class="drawer-list intel-list"></ul>
+
+        <p class="intel-tip">
+          Clique em <strong>§</strong> ao lado de um artigo ou selecione um parágrafo/inciso no texto para gerar citação com link direto.
+        </p>
+      </section>
+
+      <section id="xray-drawer" class="intel-drawer" hidden aria-label="Raio-X normativo: conexões e histórico">
+        <div class="drawer-header">
+          <strong>Raio-X normativo</strong>
+          <button id="btn-close-xray" type="button" class="drawer-close" aria-label="Fechar raio-x normativo">&times;</button>
+        </div>
+
+        <div class="xray-history-card">
+          <div class="xray-history-top">
+            <span class="xray-history-title">Destaque visual de alterações</span>
+            <button id="btn-xray-history" type="button" class="xray-history-btn" aria-pressed="false">
+              Ativar destaque
+            </button>
+          </div>
+          <div id="xray-history-legend" class="xray-legend" aria-label="Legenda de histórico">
+            <span class="xray-legend-item is-revoked"><span class="xray-dot"></span>Revogados <strong id="hist-cnt-revoked">0</strong></span>
+            <span class="xray-legend-item is-altered"><span class="xray-dot"></span>Alterados <strong id="hist-cnt-altered">0</strong></span>
+            <span class="xray-legend-item is-included"><span class="xray-dot"></span>Incluídos <strong id="hist-cnt-included">0</strong></span>
+            <span class="xray-legend-item is-vide"><span class="xray-dot"></span>Vide <strong id="hist-cnt-vide">0</strong></span>
+          </div>
+        </div>
+
+        <div class="xray-conn-header">
+          <span id="xray-summary" class="xray-summary">Analisando conexões da norma...</span>
+        </div>
+
+        <div class="intel-tabs xray-filter-tabs" role="tablist" aria-label="Filtrar conexões por tipo">
+          <button type="button" class="intel-tab-btn" role="tab" aria-selected="true" data-xray-filter="all">Todas</button>
+          <button type="button" class="intel-tab-btn" role="tab" aria-selected="false" data-xray-filter="alteradora">Alteradoras</button>
+          <button type="button" class="intel-tab-btn" role="tab" aria-selected="false" data-xray-filter="vide">Vide</button>
+          <button type="button" class="intel-tab-btn" role="tab" aria-selected="false" data-xray-filter="citada">Citadas</button>
+        </div>
+
+        <p id="xray-empty" class="drawer-empty" hidden>
+          Nenhuma conexão normativa encontrada nesta categoria.
+        </p>
+        <ul id="xray-list" class="drawer-list intel-list"></ul>
+      </section>
+
+      <section id="favorites-drawer" class="favorites-drawer" hidden aria-label="Acesso rápido às normas favoritas">
+        <div class="drawer-header">
+          <strong>Normas favoritas</strong>
+          <button id="btn-close-drawer" type="button" class="drawer-close" aria-label="Fechar favoritas">&times;</button>
+        </div>
+        <p id="favorites-empty" class="drawer-empty" hidden>
+          Nenhuma norma favorita salva. Use a estrela (☆) acima ao abrir uma norma ou no buscador da extensão.
+        </p>
+        <ul id="favorites-list" class="drawer-list"></ul>
+      </section>
+
+      <div id="loading-bar" class="loading-bar" hidden aria-hidden="true"></div>
+
+      <main class="viewer-wrap">
+        <iframe
+          id="legislacao-frame"
+          class="viewer-frame"
+          title="Legislação Compilada do TRE-CE"
+          referrerpolicy="strict-origin-when-cross-origin"
+        ></iframe>
+      </main>
+
+      <div id="panel-toast" class="panel-toast" hidden role="status" aria-live="polite"></div>
+
+      <footer class="panel-footer">
+        <a
+          id="panel-footer-link"
+          class="panel-footer-link"
+          href="https://github.com/luthiano/tre-ce-legislacao-compilada-linker"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Abrir página do projeto no GitHub"
+        >
+          Projeto independente sem vínculo oficial com o TRE-CE
+        </a>
+      </footer>
+    </div>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
