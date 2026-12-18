@@ -17,21 +17,36 @@
               <p id="sync-status" class="sync-status" aria-live="polite">Verificando base...</p>
             </div>
           </div>
-          <button
-            id="refresh-btn"
-            type="button"
-            class="btn-refresh"
-            title="Atualizar base de normas"
-            aria-label="Atualizar base de normas"
-          >
-            <svg class="icon-refresh" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M17.65 6.35A7.96 7.96 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
-              />
-            </svg>
-            <span>Atualizar</span>
-          </button>
+          <div class="header-actions">
+            <button
+              id="sidepanel-btn"
+              type="button"
+              class="btn-header btn-header-icon"
+              title="Abrir Legislação Compilada no painel lateral"
+              aria-label="Abrir Legislação Compilada no painel lateral"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm2 0v14h7V5H6zm9 0v14h3V5h-3z"
+                />
+              </svg>
+            </button>
+            <button
+              id="refresh-btn"
+              type="button"
+              class="btn-header btn-refresh"
+              title="Atualizar base de normas"
+              aria-label="Atualizar base de normas"
+            >
+              <svg class="icon-refresh" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M17.65 6.35A7.96 7.96 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="search-wrap">
@@ -62,27 +77,41 @@
           </button>
         </div>
 
-        <div class="chips" role="tablist" aria-label="Filtrar por tipo de norma">
-          <button type="button" class="chip is-active" data-origin="todas" role="tab" aria-selected="true">
-            Todas <span class="chip-count" data-count-for="todas"></span>
-          </button>
-          <button type="button" class="chip" data-origin="tre-ce" role="tab" aria-selected="false">
-            Port. TRE-CE <span class="chip-count" data-count-for="tre-ce"></span>
-          </button>
-          <button type="button" class="chip" data-origin="cre" role="tab" aria-selected="false">
-            Port. CRE-CE <span class="chip-count" data-count-for="cre"></span>
-          </button>
-          <button type="button" class="chip" data-origin="conjuntas" role="tab" aria-selected="false">
-            Conjuntas <span class="chip-count" data-count-for="conjuntas"></span>
-          </button>
-          <button type="button" class="chip" data-origin="resolucoes" role="tab" aria-selected="false">
-            Resoluções <span class="chip-count" data-count-for="resolucoes"></span>
-          </button>
-          <button type="button" class="chip" data-origin="provimentos" role="tab" aria-selected="false">
-            Provimentos <span class="chip-count" data-count-for="provimentos"></span>
-          </button>
+        <div class="chips-group" role="tablist" aria-label="Filtrar por tipo de norma">
+          <div class="chips chips-row-2">
+            <button type="button" class="chip is-active" data-origin="todas" role="tab" aria-selected="true">
+              Todas <span class="chip-count" data-count-for="todas"></span>
+            </button>
+            <button type="button" class="chip chip-favorites" data-origin="favoritas" role="tab" aria-selected="false">
+              <span class="chip-star" aria-hidden="true">★</span>
+              Favoritas <span class="chip-count" data-count-for="favoritas"></span>
+            </button>
+          </div>
+          <div class="chips chips-row-3">
+            <button type="button" class="chip" data-origin="tre-ce" role="tab" aria-selected="false">
+              Port. TRE-CE <span class="chip-count" data-count-for="tre-ce"></span>
+            </button>
+            <button type="button" class="chip" data-origin="cre" role="tab" aria-selected="false">
+              Port. CRE-CE <span class="chip-count" data-count-for="cre"></span>
+            </button>
+            <button type="button" class="chip" data-origin="conjuntas" role="tab" aria-selected="false">
+              Conjuntas <span class="chip-count" data-count-for="conjuntas"></span>
+            </button>
+          </div>
+          <div class="chips chips-row-2">
+            <button type="button" class="chip" data-origin="resolucoes" role="tab" aria-selected="false">
+              Resoluções <span class="chip-count" data-count-for="resolucoes"></span>
+            </button>
+            <button type="button" class="chip" data-origin="provimentos" role="tab" aria-selected="false">
+              Provimentos <span class="chip-count" data-count-for="provimentos"></span>
+            </button>
+          </div>
         </div>
       </header>
+
+      <div id="blocked-banner" class="banner banner-info" hidden role="status">
+        <span id="blocked-banner-text"></span>
+      </div>
 
       <div id="cache-banner" class="banner banner-warn" hidden role="status">
         <span id="cache-banner-text"></span>
@@ -106,7 +135,7 @@
         </section>
 
         <section id="state-empty" class="state-box" hidden aria-live="polite">
-          <p class="state-title">Nenhuma norma encontrada</p>
+          <p id="empty-title" class="state-title">Nenhuma norma encontrada</p>
           <p id="empty-detail" class="state-desc">
             Tente outro número (ex.: 312/2026), termo da ementa ou mude o filtro.
           </p>
@@ -118,10 +147,16 @@
       <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
       <footer class="footer">
-        Projeto independente, sem vínculo oficial com o TRE-CE &middot;
-        <a id="github-repo-link" class="footer-link" href="https://github.com/luthiano/tre-ce-legislacao-compilada-linker" target="_blank" rel="noopener noreferrer">Código-fonte (GitHub)</a>
-        &middot;
-        <a id="open-data-link" class="footer-link" href="https://apps.tre-ce.jus.br/tre/api/get-docs/docs#/" target="_blank" rel="noopener noreferrer">Dados abertos</a>
+        <a
+          id="github-repo-link"
+          class="footer-link"
+          href="https://github.com/luthiano/tre-ce-legislacao-compilada-linker"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Abrir página do projeto no GitHub"
+        >
+          Projeto independente sem vínculo oficial com o TRE-CE
+        </a>
       </footer>
     </div>
 
