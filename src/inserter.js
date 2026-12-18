@@ -1,13 +1,54 @@
 /**
  * Captura de seleção e inserção resiliente de links na aba alvo (Manifest V3).
+ *
+ * Suporte validado:
+ * - SEI 5 (CKEditor 5 Multi-Root) e SEI 4 (CKEditor 4)
+ * - Microsoft 365 Copilot (copilot.cloud.microsoft — Chat Lexical & Copilot Pages / Shadow DOM)
+ * - Google Docs e Microsoft Word Online (Microsoft 365)
+ * - Editores padrão: textarea, input e contenteditable
+ *
+ * Bloqueio explícito:
+ * - Inserção desativada em `https://adm.justicaeleitoral.jus.br/*` (CMS administrativo da JE).
  */
 
-import { sanitizeHttpsUrl, sanitizeText } from "./utils.js";
+import { isInsertionBlockedUrl, sanitizeHttpsUrl, sanitizeText } from "./utils.js";
 
 export function injectedReadSelection() {
+  function isBlockedContext() {
+    const blocked = "adm.justicaeleitoral.jus.br";
+    const host = String(window.location?.hostname || "").toLowerCase();
+    if (host === blocked || host.endsWith(`.${blocked}`)) return true;
+    try {
+      const ancestors = window.location?.ancestorOrigins;
+      if (ancestors && ancestors.length > 0) {
+        for (let i = 0; i < ancestors.length; i += 1) {
+          const originHost = new URL(ancestors[i]).hostname.toLowerCase();
+          if (originHost === blocked || originHost.endsWith(`.${blocked}`)) return true;
+        }
+      }
+    } catch {
+      // ignora
+    }
+    return false;
+  }
+
+  if (isBlockedContext()) {
+    return { text: "", source: "blocked-domain", priority: 0 };
+  }
+
   function cleanSelected(raw) {
     if (!raw) return "";
     return String(raw).replace(/\s+/g, " ").trim();
+  }
+
+  function getDeepActiveElement(rootDoc) {
+    let cur = rootDoc ? rootDoc.activeElement : null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 8) {
+      cur = cur.shadowRoot.activeElement;
+      depth += 1;
+    }
+    return cur;
   }
 
   function extractPlainFromHtml(html) {
@@ -46,8 +87,12 @@ export function injectedReadSelection() {
           }
         };
 
+        const deepActive = getDeepActiveElement(targetDoc);
         const dispatchTargets = [
+          deepActive,
           targetDoc.activeElement,
+          targetDoc.querySelector?.("#m365-chat-editor-target-element"),
+          targetDoc.querySelector?.("[data-lexical-editor='true']"),
           targetDoc.querySelector?.("[contenteditable='true']"),
           targetDoc.body,
           targetDoc,
@@ -61,6 +106,7 @@ export function injectedReadSelection() {
             clipboardData: dt,
             bubbles: true,
             cancelable: true,
+            composed: true,
           });
           el.dispatchEvent(copyEvt);
           if (!capturedPlain) {
@@ -219,7 +265,7 @@ export function injectedReadSelection() {
   }
 
   try {
-    const active = document.activeElement;
+    const active = getDeepActiveElement(document);
     if (
       active &&
       (active.tagName === "TEXTAREA" || active.tagName === "INPUT") &&
@@ -279,6 +325,74 @@ export function injectedReadSelection() {
 }
 
 export function injectedProbeEditor() {
+  function isBlockedContext() {
+    const blocked = "adm.justicaeleitoral.jus.br";
+    const host = String(window.location?.hostname || "").toLowerCase();
+    if (host === blocked || host.endsWith(`.${blocked}`)) return true;
+    try {
+      const ancestors = window.location?.ancestorOrigins;
+      if (ancestors && ancestors.length > 0) {
+        for (let i = 0; i < ancestors.length; i += 1) {
+          const originHost = new URL(ancestors[i]).hostname.toLowerCase();
+          if (originHost === blocked || originHost.endsWith(`.${blocked}`)) return true;
+        }
+      }
+    } catch {
+      // ignora
+    }
+    return false;
+  }
+
+  if (isBlockedContext()) {
+    return { score: 0, kind: "blocked-domain", blocked: true };
+  }
+
+  function getDeepActiveElement(rootDoc) {
+    let cur = rootDoc ? rootDoc.activeElement : null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 8) {
+      cur = cur.shadowRoot.activeElement;
+      depth += 1;
+    }
+    return cur;
+  }
+
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  function querySelectorDeep(root, selector, maxDepth = 4) {
+    if (!root || maxDepth < 0) return null;
+    try {
+      const direct = root.querySelector(selector);
+      if (direct && isElementVisible(direct)) return direct;
+    } catch {
+      // ignora
+    }
+    if (maxDepth === 0) return null;
+    try {
+      const all = root.querySelectorAll("*");
+      for (let i = 0; i < all.length && i < 600; i += 1) {
+        const sr = all[i].shadowRoot;
+        if (sr) {
+          const found = querySelectorDeep(sr, selector, maxDepth - 1);
+          if (found) return found;
+        }
+      }
+    } catch {
+      // ignora
+    }
+    return null;
+  }
+
   try {
     if (
       window.__TRE_CE_LINKER_BRIDGE__ &&
@@ -324,6 +438,43 @@ export function injectedProbeEditor() {
     return { score: 91, kind: "word-online" };
   }
 
+  const active = getDeepActiveElement(document);
+  const isCopilotHost =
+    host === "copilot.cloud.microsoft" ||
+    host.endsWith(".copilot.cloud.microsoft") ||
+    host.endsWith(".cloud.microsoft");
+
+  const lexicalEl =
+    (active &&
+    active.isContentEditable &&
+    (active.id === "m365-chat-editor-target-element" ||
+      active.getAttribute?.("data-lexical-editor") === "true" ||
+      active.closest?.("[data-lexical-editor='true'], #m365-chat-editor-target-element"))
+      ? active.closest?.("[data-lexical-editor='true'], #m365-chat-editor-target-element") || active
+      : null) ||
+    querySelectorDeep(
+      document,
+      "#m365-chat-editor-target-element, [data-lexical-editor='true'][contenteditable='true']"
+    );
+
+  if (lexicalEl) {
+    const isFocused = Boolean(active && (active === lexicalEl || lexicalEl.contains(active)));
+    return { score: isFocused ? 94 : 89, kind: isCopilotHost ? "copilot-lexical" : "lexical-editor" };
+  }
+
+  if (isCopilotHost) {
+    const copilotBox =
+      (active && active.isContentEditable ? active : null) ||
+      querySelectorDeep(
+        document,
+        "[role='textbox'][contenteditable='true'], .ProseMirror[contenteditable='true'], [contenteditable='true'], textarea:not([readonly]):not([disabled])"
+      );
+    if (copilotBox) {
+      const isFocused = Boolean(active && (active === copilotBox || copilotBox.contains(active)));
+      return { score: isFocused ? 93 : 87, kind: "copilot-editor" };
+    }
+  }
+
   if (document.querySelector(".ck-editor__editable.ck-focused")) {
     return { score: 92, kind: "ck5-dom-focused" };
   }
@@ -345,7 +496,6 @@ export function injectedProbeEditor() {
     // ignora
   }
 
-  const active = document.activeElement;
   if (active) {
     if (active.tagName === "TEXTAREA" && !active.readOnly && !active.disabled) {
       return { score: 88, kind: "textarea" };
@@ -389,6 +539,28 @@ export function injectedProbeEditor() {
 }
 
 export function injectedInsertLink(safeLabel, safeUrl) {
+  function isBlockedContext() {
+    const blocked = "adm.justicaeleitoral.jus.br";
+    const host = String(window.location?.hostname || "").toLowerCase();
+    if (host === blocked || host.endsWith(`.${blocked}`)) return true;
+    try {
+      const ancestors = window.location?.ancestorOrigins;
+      if (ancestors && ancestors.length > 0) {
+        for (let i = 0; i < ancestors.length; i += 1) {
+          const originHost = new URL(ancestors[i]).hostname.toLowerCase();
+          if (originHost === blocked || originHost.endsWith(`.${blocked}`)) return true;
+        }
+      }
+    } catch {
+      // ignora
+    }
+    return false;
+  }
+
+  if (isBlockedContext()) {
+    return { inserted: false, blocked: true, reason: "blocked-domain" };
+  }
+
   try {
     const parsed = new URL(safeUrl);
     if (parsed.protocol !== "https:") {
@@ -396,6 +568,52 @@ export function injectedInsertLink(safeLabel, safeUrl) {
     }
   } catch {
     return { inserted: false, reason: "invalid-url" };
+  }
+
+  function getDeepActiveElement(rootDoc) {
+    let cur = rootDoc ? rootDoc.activeElement : null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 8) {
+      cur = cur.shadowRoot.activeElement;
+      depth += 1;
+    }
+    return cur;
+  }
+
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  function querySelectorDeep(root, selector, maxDepth = 4) {
+    if (!root || maxDepth < 0) return null;
+    try {
+      const direct = root.querySelector(selector);
+      if (direct && isElementVisible(direct)) return direct;
+    } catch {
+      // ignora
+    }
+    if (maxDepth === 0) return null;
+    try {
+      const all = root.querySelectorAll("*");
+      for (let i = 0; i < all.length && i < 600; i += 1) {
+        const sr = all[i].shadowRoot;
+        if (sr) {
+          const found = querySelectorDeep(sr, selector, maxDepth - 1);
+          if (found) return found;
+        }
+      }
+    } catch {
+      // ignora
+    }
+    return null;
   }
 
   try {
@@ -428,6 +646,181 @@ export function injectedInsertLink(safeLabel, safeUrl) {
         obj.model.document.selection &&
         typeof obj.model.insertContent === "function"
     );
+  }
+
+  function findDeepestCaretContainer(el) {
+    let cur = el;
+    let guard = 0;
+    while (cur && cur.lastChild && guard < 10) {
+      const last = cur.lastChild;
+      if (last.nodeType === 3) return last;
+      if (last.nodeType === 1 && last.tagName !== "BR") {
+        cur = last;
+        guard += 1;
+      } else {
+        break;
+      }
+    }
+    return cur;
+  }
+
+  function ensureSelectionInside(el) {
+    try {
+      if (typeof el.focus === "function") el.focus();
+      const rootNode = typeof el.getRootNode === "function" ? el.getRootNode() : document;
+      const sel =
+        rootNode && typeof rootNode.getSelection === "function"
+          ? rootNode.getSelection()
+          : window.getSelection
+            ? window.getSelection()
+            : null;
+      if (!sel) return;
+      if (sel.rangeCount > 0) {
+        const r = sel.getRangeAt(0);
+        if (el.contains(r.commonAncestorContainer)) return;
+      }
+      const targetNode = findDeepestCaretContainer(el);
+      const range = document.createRange();
+      if (targetNode.nodeType === 3) {
+        range.setStart(targetNode, targetNode.textContent.length);
+        range.collapse(true);
+      } else {
+        range.selectNodeContents(targetNode);
+        range.collapse(false);
+      }
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {
+      // ignora
+    }
+  }
+
+  function insertIntoManagedEditor(targetEl, targetName) {
+    if (!targetEl) return { inserted: false, reason: "no-managed-target" };
+
+    ensureSelectionInside(targetEl);
+
+    const html = `<a href="${escHtml(safeUrl)}">${escHtml(safeLabel)}</a>`;
+    const plain = `${safeLabel} (${safeUrl})`;
+    const isLexical =
+      targetEl.id === "m365-chat-editor-target-element" ||
+      targetEl.getAttribute?.("data-lexical-editor") === "true" ||
+      Boolean(targetEl.closest?.("[data-lexical-editor='true'], #m365-chat-editor-target-element"));
+
+    const beforeText = targetEl.textContent || "";
+    const beforeLinks = targetEl.querySelectorAll("a[href]").length;
+
+    const didMutate = () => {
+      const afterText = targetEl.textContent || "";
+      const afterLinks = targetEl.querySelectorAll("a[href]").length;
+      return (
+        afterLinks > beforeLinks ||
+        (afterText !== beforeText &&
+          (afterText.includes(safeLabel) || afterText.includes(safeUrl)))
+      );
+    };
+
+    // Estratégia 1: ClipboardEvent("paste") sintético (Lexical, Copilot Pages/Loop, ProseMirror)
+    if (typeof ClipboardEvent === "function" && typeof DataTransfer === "function") {
+      try {
+        const dt = new DataTransfer();
+        dt.setData("text/html", html);
+        dt.setData("text/plain", plain);
+
+        const pasteEvt = new ClipboardEvent("paste", {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        });
+        targetEl.dispatchEvent(pasteEvt);
+
+        if (pasteEvt.defaultPrevented || didMutate()) {
+          return { inserted: true, target: `${targetName}-paste` };
+        }
+      } catch {
+        // segue para Estratégia 2
+      }
+    }
+
+    // Estratégia 2: InputEvent("beforeinput") com inputType "insertFromPaste" (Slate/Loop/ProseMirror)
+    if (typeof InputEvent === "function" && typeof DataTransfer === "function") {
+      try {
+        const dt = new DataTransfer();
+        dt.setData("text/html", html);
+        dt.setData("text/plain", plain);
+
+        const beforeInputEvt = new InputEvent("beforeinput", {
+          inputType: "insertFromPaste",
+          data: plain,
+          dataTransfer: dt,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        });
+        targetEl.dispatchEvent(beforeInputEvt);
+
+        if (beforeInputEvt.defaultPrevented || didMutate()) {
+          return { inserted: true, target: `${targetName}-beforeinput` };
+        }
+      } catch {
+        // segue para Estratégia 3
+      }
+    }
+
+    // Estratégia 3: execCommand nativo (dispara pipeline beforeinput/input reconciliado pelo Lexical/React)
+    if (typeof document.execCommand === "function") {
+      try {
+        ensureSelectionInside(targetEl);
+        if (!isLexical) {
+          const okHtml = document.execCommand("insertHTML", false, html);
+          if (okHtml && didMutate()) {
+            return { inserted: true, target: `${targetName}-exec-html` };
+          }
+        }
+        const okText = document.execCommand("insertText", false, plain);
+        if (okText && didMutate()) {
+          return { inserted: true, target: `${targetName}-exec-text` };
+        }
+      } catch {
+        // ignora
+      }
+    }
+
+    return { inserted: false, reason: `${targetName}-ignored` };
+  }
+
+  function isEditableInput(el) {
+    if (!el) return false;
+    if (el.tagName === "TEXTAREA") return !el.readOnly && !el.disabled;
+    if (el.tagName === "INPUT") {
+      const allowed = ["text", "search", "url", "email", "tel", ""];
+      return allowed.includes((el.type || "").toLowerCase()) && !el.readOnly && !el.disabled;
+    }
+    return false;
+  }
+
+  function insertIntoTextInput(el) {
+    const snippet = `${safeLabel} (${safeUrl})`;
+    const start = typeof el.selectionStart === "number" ? el.selectionStart : el.value.length;
+    const end = typeof el.selectionEnd === "number" ? el.selectionEnd : el.value.length;
+    const nextValue = `${el.value.slice(0, start)}${snippet}${el.value.slice(end)}`;
+
+    // Usa setter nativo do protótipo para compatibilidade com React/Fluent controlados
+    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+    if (descriptor && typeof descriptor.set === "function") {
+      descriptor.set.call(el, nextValue);
+    } else {
+      el.value = nextValue;
+    }
+
+    const caret = start + snippet.length;
+    if (typeof el.focus === "function") el.focus();
+    if (typeof el.setSelectionRange === "function") el.setSelectionRange(caret, caret);
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    return { inserted: true, target: el.tagName.toLowerCase() };
   }
 
   try {
@@ -537,6 +930,62 @@ export function injectedInsertLink(safeLabel, safeUrl) {
     }
   }
 
+  // Microsoft 365 Copilot (copilot.cloud.microsoft / *.cloud.microsoft) e editores Lexical/ProseMirror
+  const active = getDeepActiveElement(document);
+  const isCopilotHost =
+    host === "copilot.cloud.microsoft" ||
+    host.endsWith(".copilot.cloud.microsoft") ||
+    host.endsWith(".cloud.microsoft");
+
+  const lexicalTarget =
+    (active &&
+    active.isContentEditable &&
+    (active.id === "m365-chat-editor-target-element" ||
+      active.getAttribute?.("data-lexical-editor") === "true" ||
+      active.closest?.("[data-lexical-editor='true'], #m365-chat-editor-target-element"))
+      ? active.closest?.("[data-lexical-editor='true'], #m365-chat-editor-target-element") || active
+      : null) ||
+    querySelectorDeep(
+      document,
+      "#m365-chat-editor-target-element, [data-lexical-editor='true'][contenteditable='true']"
+    );
+
+  if (lexicalTarget) {
+    const res = insertIntoManagedEditor(
+      lexicalTarget,
+      isCopilotHost ? "copilot-lexical" : "lexical"
+    );
+    if (res.inserted) return res;
+  }
+
+  if (isCopilotHost) {
+    if (isEditableInput(active)) {
+      return insertIntoTextInput(active);
+    }
+
+    const copilotEditable =
+      (active && active.isContentEditable ? active : null) ||
+      querySelectorDeep(
+        document,
+        "[role='textbox'][contenteditable='true'], .ProseMirror[contenteditable='true'], [contenteditable='true']"
+      );
+
+    if (copilotEditable) {
+      const res = insertIntoManagedEditor(copilotEditable, "copilot");
+      if (res.inserted) return res;
+    }
+
+    const copilotTextarea = querySelectorDeep(
+      document,
+      "textarea:not([readonly]):not([disabled])"
+    );
+    if (isEditableInput(copilotTextarea)) {
+      return insertIntoTextInput(copilotTextarea);
+    }
+
+    return { inserted: false, reason: "copilot-editor-ignored" };
+  }
+
   try {
     if (window.CKEDITOR && window.CKEDITOR.instances) {
       const instances = Object.values(window.CKEDITOR.instances).filter(Boolean);
@@ -559,27 +1008,8 @@ export function injectedInsertLink(safeLabel, safeUrl) {
     // segue
   }
 
-  function isEditableInput(el) {
-    if (!el) return false;
-    if (el.tagName === "TEXTAREA") return !el.readOnly && !el.disabled;
-    if (el.tagName === "INPUT") {
-      const allowed = ["text", "search", "url", "email", "tel", ""];
-      return allowed.includes((el.type || "").toLowerCase()) && !el.readOnly && !el.disabled;
-    }
-    return false;
-  }
-
-  const active = document.activeElement;
   if (isEditableInput(active)) {
-    const snippet = `${safeLabel} (${safeUrl})`;
-    const start = typeof active.selectionStart === "number" ? active.selectionStart : active.value.length;
-    const end = typeof active.selectionEnd === "number" ? active.selectionEnd : active.value.length;
-    active.value = `${active.value.slice(0, start)}${snippet}${active.value.slice(end)}`;
-    const caret = start + snippet.length;
-    if (typeof active.setSelectionRange === "function") active.setSelectionRange(caret, caret);
-    active.dispatchEvent(new Event("input", { bubbles: true }));
-    active.dispatchEvent(new Event("change", { bubbles: true }));
-    return { inserted: true, target: active.tagName.toLowerCase() };
+    return insertIntoTextInput(active);
   }
 
   function findEditableAncestor(node) {
@@ -678,10 +1108,36 @@ async function resolveTargetTab(explicitTabId) {
   return tab;
 }
 
+export async function getActiveTabInsertionStatus(explicitTabId = null) {
+  try {
+    const tab = await resolveTargetTab(explicitTabId);
+    if (!tab) {
+      return { blocked: false, host: "", url: "", windowId: null };
+    }
+    const url = tab.url || "";
+    const blocked = isInsertionBlockedUrl(url);
+    let host = "";
+    try {
+      host = url ? new URL(url).hostname.toLowerCase() : "";
+    } catch {
+      host = "";
+    }
+    return {
+      blocked,
+      host,
+      url,
+      windowId: typeof tab.windowId === "number" ? tab.windowId : null,
+    };
+  } catch {
+    return { blocked: false, host: "", url: "", windowId: null };
+  }
+}
+
 export async function getSelectedTextFromActiveTab(explicitTabId = null) {
   try {
     const tab = await resolveTargetTab(explicitTabId);
     if (!tab) return "";
+    if (isInsertionBlockedUrl(tab.url)) return "";
 
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true },
@@ -713,11 +1169,19 @@ export async function insertLinkIntoActiveTab(item, explicitTabId = null) {
       return { inserted: false, reason: "no-accessible-tab" };
     }
 
+    if (isInsertionBlockedUrl(tab.url)) {
+      return { inserted: false, blocked: true, reason: "blocked-domain" };
+    }
+
     const probes = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true },
       world: "MAIN",
       func: injectedProbeEditor,
     });
+
+    if ((probes || []).some((entry) => entry?.result?.blocked === true)) {
+      return { inserted: false, blocked: true, reason: "blocked-domain" };
+    }
 
     const ranked = (probes || [])
       .filter((entry) => entry && entry.result && entry.result.score > 0)
@@ -741,6 +1205,9 @@ export async function insertLinkIntoActiveTab(item, explicitTabId = null) {
       });
 
       const outcome = execResults?.[0]?.result;
+      if (outcome && outcome.blocked) {
+        return outcome;
+      }
       if (outcome && outcome.inserted) {
         return outcome;
       }

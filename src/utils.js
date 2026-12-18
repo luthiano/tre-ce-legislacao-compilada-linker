@@ -6,12 +6,26 @@
 
 export const ORIGINS = {
   ALL: "todas",
+  FAVORITAS: "favoritas",
   TRE_CE: "tre-ce",
   CRE: "cre",
   CONJUNTAS: "conjuntas",
   RESOLUCOES: "resolucoes",
   PROVIMENTOS: "provimentos",
 };
+
+export const LEGISLACAO_COMPILADA_HOME_URL = "https://www.tre-ce.jus.br/legislacao/compilada/";
+
+export const BLOCKED_INSERTION_HOSTS = ["adm.justicaeleitoral.jus.br"];
+
+export const ALLOWED_SIDEPANEL_HOSTS = [
+  "www.tre-ce.jus.br",
+  "tre-ce.jus.br",
+];
+
+export const LEGISLACAO_COMPILADA_PATH_PREFIX = "/legislacao/compilada";
+
+export const ADM_LEGISLACAO_BASE_URL = "https://adm.justicaeleitoral.jus.br/tre-ce/legislacao/compilada";
 
 export const ORIGIN_META = {
   [ORIGINS.TRE_CE]: {
@@ -139,6 +153,175 @@ export function sanitizeHttpsUrl(rawUrl) {
   } catch {
     return null;
   }
+}
+
+export function sanitizeExternalUrl(rawUrl) {
+  const cleaned = sanitizeText(rawUrl);
+  if (!cleaned) return null;
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (!parsed.hostname) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+export function isInsertionBlockedUrl(rawUrl) {
+  const cleaned = sanitizeText(rawUrl);
+  if (!cleaned) return false;
+  try {
+    const parsed = new URL(cleaned);
+    const host = parsed.hostname.toLowerCase();
+    return BLOCKED_INSERTION_HOSTS.some(
+      (blocked) => host === blocked || host.endsWith(`.${blocked}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedLegislacaoUrl(rawUrl) {
+  const safeUrl = sanitizeHttpsUrl(rawUrl);
+  if (!safeUrl) return false;
+  try {
+    const parsed = new URL(safeUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_SIDEPANEL_HOSTS.includes(host)) return false;
+    const pathname = parsed.pathname.toLowerCase();
+    return (
+      pathname === LEGISLACAO_COMPILADA_PATH_PREFIX ||
+      pathname.startsWith(`${LEGISLACAO_COMPILADA_PATH_PREFIX}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function canonicalizeNormUrl(rawUrl) {
+  const safeUrl = sanitizeHttpsUrl(rawUrl);
+  if (!safeUrl) return null;
+  try {
+    const parsed = new URL(safeUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host === "tre-ce.jus.br") {
+      parsed.hostname = "www.tre-ce.jus.br";
+    }
+    if (isAllowedLegislacaoUrl(parsed.href)) {
+      parsed.hash = "";
+      parsed.search = "";
+      parsed.pathname = parsed.pathname.replace(/\/+$/, "");
+      return parsed.href;
+    }
+    return safeUrl;
+  } catch {
+    return safeUrl;
+  }
+}
+
+export function buildAdmEditUrl(rawUrl) {
+  if (!isAllowedLegislacaoUrl(rawUrl)) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    const rest = parsed.pathname
+      .slice(LEGISLACAO_COMPILADA_PATH_PREFIX.length)
+      .replace(/^\/+|\/+$/g, "");
+    return rest ? `${ADM_LEGISLACAO_BASE_URL}/${rest}` : ADM_LEGISLACAO_BASE_URL;
+  } catch {
+    return null;
+  }
+}
+
+export function isIndividualNormUrl(rawUrl) {
+  if (!isAllowedLegislacaoUrl(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const rest = parsed.pathname
+      .slice(LEGISLACAO_COMPILADA_PATH_PREFIX.length)
+      .replace(/^\/+|\/+$/g, "");
+    if (!rest) return false;
+    const segments = rest.split("/").filter(Boolean);
+    if (segments.some((seg) => seg.startsWith("@@"))) return false;
+    // Estrutura padrão do portal: /<tipo>/<ano>/<slug-da-norma> (ou /<tipo>/<slug-especial>)
+    if (segments.length >= 3) return true;
+    if (segments.length === 2 && !/^\d{4}$/.test(segments[1])) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function inferOriginFromCompiladaUrl(rawUrl, rawTitle = "") {
+  const titleNorm = normalizeText(rawTitle);
+  if (titleNorm.startsWith("portaria conjunta")) return ORIGINS.CONJUNTAS;
+  if (titleNorm.startsWith("portaria cre") || titleNorm.includes("portaria da cre")) return ORIGINS.CRE;
+  if (titleNorm.startsWith("provimento")) return ORIGINS.PROVIMENTOS;
+  if (titleNorm.startsWith("resolucao")) return ORIGINS.RESOLUCOES;
+
+  try {
+    const pathname = new URL(rawUrl).pathname.toLowerCase();
+    if (pathname.includes("/portaria-conjunta/")) return ORIGINS.CONJUNTAS;
+    if (pathname.includes("/portaria-cre/")) return ORIGINS.CRE;
+    if (pathname.includes("/provimento-cre/") || pathname.includes("/provimento/")) return ORIGINS.PROVIMENTOS;
+    if (pathname.includes("/resolucao/")) return ORIGINS.RESOLUCOES;
+    if (pathname.includes("/portaria/")) return ORIGINS.TRE_CE;
+  } catch {
+    // fallback abaixo
+  }
+  return ORIGINS.TRE_CE;
+}
+
+export function buildNormFromPageInfo(pageInfo, cachedItems = []) {
+  const canonicalUrl = canonicalizeNormUrl(pageInfo?.url);
+  if (!canonicalUrl || !isAllowedLegislacaoUrl(canonicalUrl)) return null;
+
+  const isNorm = Boolean(pageInfo?.isNormPage) || isIndividualNormUrl(canonicalUrl);
+  if (!isNorm) return null;
+
+  for (const item of cachedItems || []) {
+    if (canonicalizeNormUrl(item?.url) === canonicalUrl) {
+      return {
+        ...item,
+        url: canonicalUrl,
+        ementa: item.ementa || sanitizeText(pageInfo?.ementa || ""),
+      };
+    }
+  }
+
+  const rawTitle = normalizeNumeroAbbreviation(pageInfo?.normTitle || pageInfo?.pageTitle || "");
+  const ementa = sanitizeText(pageInfo?.ementa || "");
+  const origin = inferOriginFromCompiladaUrl(canonicalUrl, rawTitle);
+  const yearMatch = canonicalUrl.match(/\/(19\d{2}|20\d{2})\//);
+  const fallbackYear = yearMatch ? yearMatch[1] : "";
+  const parsed = parseNormNumberYear({ titulo: rawTitle, fallbackYear });
+  const rotulo =
+    parsed.numero || parsed.numeroAno
+      ? buildNormLabel({
+          origin,
+          numero: parsed.numero,
+          ano: parsed.ano,
+          numeroAno: parsed.numeroAno,
+          titulo: rawTitle,
+        })
+      : rawTitle || "Norma do TRE-CE";
+
+  return attachSearchIndex({
+    id: `${origin}:${parsed.numeroAno || rawTitle || canonicalUrl}:${canonicalUrl}`,
+    origin,
+    numero: parsed.numero,
+    ano: parsed.ano,
+    numeroAno: parsed.numeroAno,
+    numOrdenavel:
+      parsed.ano && parsed.numero
+        ? `${parsed.ano}/${String(parsed.numero).replace(/\D+/g, "").padStart(8, "0")}`
+        : "",
+    rotulo,
+    titulo: rawTitle,
+    ementa,
+    situacao: "",
+    url: canonicalUrl,
+  });
 }
 
 export function stripLeadingZeros(raw) {

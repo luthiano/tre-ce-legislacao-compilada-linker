@@ -1,0 +1,1217 @@
+/**
+ * Modo de leitura simplificado exclusivo para o iframe do painel lateral da extensão.
+ * Todas as regras exigem `html.tre-ce-sidepanel-reader`, classe aplicada apenas por
+ * `src/sidepanel-reader.js` após validar que a página está em sub-frame da extensão.
+ * Abas normais do navegador nunca recebem essa classe e permanecem inalteradas.
+ */
+
+html.tre-ce-sidepanel-reader {
+  --tre-ce-reader-font-scale: 1;
+}
+
+/* Oculta cabeçalho institucional, menus, breadcrumbs, colunas laterais, widgets,
+   Brasão, texto genérico do topo normativo, elementos vazios e rodapé */
+html.tre-ce-sidepanel-reader .ferramentas,
+html.tre-ce-sidepanel-reader #ferramentas-painel,
+html.tre-ce-sidepanel-reader .ferramentas__botoes,
+html.tre-ce-sidepanel-reader .acessibilidade,
+html.tre-ce-sidepanel-reader .acessibilidade_bg-azul,
+html.tre-ce-sidepanel-reader nav.navbar.menu,
+html.tre-ce-sidepanel-reader nav.menu,
+html.tre-ce-sidepanel-reader header,
+html.tre-ce-sidepanel-reader #portal-header,
+html.tre-ce-sidepanel-reader #portal-top,
+html.tre-ce-sidepanel-reader .breadcrumb__conteudo_full,
+html.tre-ce-sidepanel-reader .breadcrumb__conteudo,
+html.tre-ce-sidepanel-reader aside#coluna-lateral-interna,
+html.tre-ce-sidepanel-reader #portal-column-one,
+html.tre-ce-sidepanel-reader #portal-column-two,
+html.tre-ce-sidepanel-reader #compartilhar-conteudo,
+html.tre-ce-sidepanel-reader .noticia-compartilhar,
+html.tre-ce-sidepanel-reader figure#imagem-principal-texto,
+html.tre-ce-sidepanel-reader section#panel-gestor,
+html.tre-ce-sidepanel-reader .panel-gestor,
+html.tre-ce-sidepanel-reader #viewlet-above-content,
+html.tre-ce-sidepanel-reader #viewlet-below-content,
+html.tre-ce-sidepanel-reader footer.rodape,
+html.tre-ce-sidepanel-reader footer,
+html.tre-ce-sidepanel-reader #rodape__topo,
+html.tre-ce-sidepanel-reader .rodape__informacoes,
+html.tre-ce-sidepanel-reader #portal-footer-wrapper,
+html.tre-ce-sidepanel-reader .mapa,
+html.tre-ce-sidepanel-reader .feedback__modal,
+html.tre-ce-sidepanel-reader #modal-lgpd,
+html.tre-ce-sidepanel-reader .cookies,
+html.tre-ce-sidepanel-reader .pat-cookies,
+html.tre-ce-sidepanel-reader .leg-compilada-brasao,
+html.tre-ce-sidepanel-reader .leg-compilada-texto,
+html.tre-ce-sidepanel-reader .leg-compilada-topo > div[style*="clear"],
+html.tre-ce-sidepanel-reader .leg-compilada-ementa:empty,
+html.tre-ce-sidepanel-reader .tre-ce-reader-empty {
+  display: none !important;
+}
+
+/* Guia horizontal de leitura (acompanha o cursor sem interceptar cliques) */
+html.tre-ce-sidepanel-reader .tre-ce-reading-guide {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  height: calc(34px * var(--tre-ce-reader-font-scale, 1)) !important;
+  background: rgba(18, 52, 86, 0.09) !important;
+  border-top: 2px solid rgba(18, 52, 86, 0.36) !important;
+  border-bottom: 2px solid rgba(18, 52, 86, 0.36) !important;
+  pointer-events: none !important;
+  z-index: 2147483000 !important;
+  opacity: 0 !important;
+  transition: opacity 0.12s ease !important;
+  will-change: transform !important;
+}
+
+html.tre-ce-sidepanel-reader .tre-ce-reading-guide.is-visible {
+  opacity: 1 !important;
+}
+
+/* Espaçamento confortável para leitura prolongada, baixa visão e dislexia */
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing body,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing #texto-conteudo,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo a,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-ementa,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-ementa p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-vide,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-referencia,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-referencia p {
+  font-family: "Segoe UI", Roboto, Arial, Helvetica, sans-serif !important;
+  line-height: 1.95 !important;
+  letter-spacing: 0.025em !important;
+  word-spacing: 0.08em !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-spacing .leg-compilada-corpo li {
+  margin-bottom: 1.15em !important;
+}
+
+/* Na página inicial da Legislação Compilada, oculta o título redundante #content > h2 */
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-home #content > h2,
+html.tre-ce-sidepanel-reader body.portaltype-legislacaocompilada #content > h2 {
+  display: none !important;
+}
+
+/* Base limpa e fluida para leitura confortável no painel lateral */
+html.tre-ce-sidepanel-reader,
+html.tre-ce-sidepanel-reader body {
+  background: #ffffff !important;
+  color: #162436 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 100% !important;
+  overflow-x: hidden !important;
+}
+
+html.tre-ce-sidepanel-reader main#master_main,
+html.tre-ce-sidepanel-reader .main__conteudo {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 10px 14px 24px !important;
+  box-sizing: border-box !important;
+}
+
+html.tre-ce-sidepanel-reader .main__linha {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.tre-ce-sidepanel-reader #column-content,
+html.tre-ce-sidepanel-reader #column-content.conteudo,
+html.tre-ce-sidepanel-reader #column-content.conteudo_coluna,
+html.tre-ce-sidepanel-reader #column-content.conteudo_coluna_esquerda,
+html.tre-ce-sidepanel-reader #portal-column-content,
+html.tre-ce-sidepanel-reader #content {
+  display: block !important;
+  float: none !important;
+  flex: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html.tre-ce-sidepanel-reader #content > h2 {
+  font-size: calc(18px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.3 !important;
+  margin: 0 0 10px !important;
+  padding: 0 !important;
+  color: #123456 !important;
+}
+
+/* Conteúdo normativo (inteiro teor) e botões Texto consolidado / Texto compilado */
+html.tre-ce-sidepanel-reader #texto-conteudo {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada-ato .btn-group {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin: 0 0 10px !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada-ato .btn-group .btn {
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+  padding: 5px 10px !important;
+  border-radius: 6px !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada-ato > br {
+  display: none !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-topo {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 0 10px !important;
+  padding: 0 0 8px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  text-align: left !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-titulo {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-titulo h1 {
+  font-size: calc(16px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.35 !important;
+  font-weight: 700 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #10243a !important;
+  text-align: left !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-ementa {
+  float: none !important;
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 8px 0 0 !important;
+  padding: 8px 10px !important;
+  border-left: 3px solid #123456 !important;
+  border-radius: 0 6px 6px 0 !important;
+  background: #f8fafc !important;
+  color: #334155 !important;
+  font-size: calc(13.5px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.5 !important;
+  box-sizing: border-box !important;
+}
+
+/* Regra base de links no conteúdo (vence .conteudo a:not(.radio-list-download) do portal em <= 575px) */
+html.tre-ce-sidepanel-reader #texto-conteudo a:not(.btn):not(.nav-link),
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane a:not(.btn):not(.nav-link),
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane p {
+  font-size: calc(14px * var(--tre-ce-reader-font-scale, 1)) !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-ementa p,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa p,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa a:not(.btn),
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa span,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa strong,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa b,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa em,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa i,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-ementa div {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: calc(13.5px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.5 !important;
+  text-align: left !important;
+}
+
+/* Remove o margin-top: 128px original do portal e aplica escala de leitura */
+html.tre-ce-sidepanel-reader .leg-compilada-corpo,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo {
+  margin: 8px 0 0 !important;
+  padding: 0 !important;
+  font-size: calc(14px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.62 !important;
+  color: #162436 !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+}
+
+/* Especificidade reforçada para vencer regras mobile (@media max-width: 575.98px) do portal */
+html.tre-ce-sidepanel-reader .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo span,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo blockquote,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo span,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo blockquote,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo a,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo a span,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo a strong,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo a b,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo a em,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo a i,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo strong,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo b,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo em,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo i,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo u,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo s,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo del,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo ins,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo strike,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo font {
+  font-size: calc(14px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.6 !important;
+  max-width: 100% !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo blockquote {
+  text-align: left !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo sub,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo sup {
+  font-size: 0.78em !important;
+  line-height: 1 !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-corpo h1,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo h2,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo h3,
+html.tre-ce-sidepanel-reader .leg-compilada-corpo h4,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo h1 a,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo h2 a,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo h3 a,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-corpo h4 a {
+  font-size: calc(15px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.4 !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-corpo p {
+  margin: 0 0 0.75em !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-corpo a,
+html.tre-ce-sidepanel-reader #texto-conteudo a {
+  color: #0b5394 !important;
+  text-decoration: underline !important;
+  overflow-wrap: anywhere !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-referencia,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia {
+  margin-top: 14px !important;
+  padding-top: 8px !important;
+  border-top: 1px solid #e2e8f0 !important;
+  font-size: calc(12.5px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.5 !important;
+  color: #475569 !important;
+}
+
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia p,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia a,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia span,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia strong,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia b,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia em,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia i,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-referencia div,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia p,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia a,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia span,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia strong,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia b,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia em,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia i,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-referencia div,
+html.tre-ce-sidepanel-reader .leg-compilada-referencia p,
+html.tre-ce-sidepanel-reader .leg-compilada-referencia a,
+html.tre-ce-sidepanel-reader .leg-compilada-referencia span {
+  font-size: calc(12.5px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.5 !important;
+}
+
+/* Bloco Vide (div.leg-compilada-vide) fora do corpo normativo */
+html.tre-ce-sidepanel-reader .leg-compilada-vide,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide {
+  margin-top: 10px !important;
+  padding: 8px 10px !important;
+  border-left: 3px solid #0b5394 !important;
+  border-radius: 0 6px 6px 0 !important;
+  background: #f8fafc !important;
+  color: #334155 !important;
+  font-size: calc(13px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.5 !important;
+  box-sizing: border-box !important;
+}
+
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide a,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide span,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide strong,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide b,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide em,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide i,
+html.tre-ce-sidepanel-reader .conteudo #texto-conteudo .leg-compilada-vide div,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide a,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide span,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide strong,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide b,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide em,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide i,
+html.tre-ce-sidepanel-reader #texto-conteudo .leg-compilada-vide div,
+html.tre-ce-sidepanel-reader .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader .leg-compilada-vide a,
+html.tre-ce-sidepanel-reader .leg-compilada-vide span {
+  font-size: calc(13px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.5 !important;
+}
+
+html.tre-ce-sidepanel-reader .leg-compilada-vide p:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* Home, listagens por ano, abas Sumário/Busca (#ancora-1-tab, #ancora-2-tab), botões de ano e tabelas */
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada,
+html.tre-ce-sidepanel-reader #texto-conteudo.legislacao-compilada-interna {
+  font-size: calc(14px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.55 !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo #ancora-1-tab,
+html.tre-ce-sidepanel-reader #texto-conteudo #ancora-2-tab,
+html.tre-ce-sidepanel-reader #texto-conteudo .nav-tabs .nav-link {
+  font-size: calc(14px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.35 !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada p,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada li,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .callout,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .callout p,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .callout a,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .discreet,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .discreet a,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .panel-body,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .panel-title,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .panel-title a,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .panel-group a,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .panel-table a,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .panel-table a.btn,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .tab-pane a,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .tab-pane label,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .tab-pane input,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .tab-pane select,
+html.tre-ce-sidepanel-reader #texto-conteudo.leg-compilada .tab-pane button:not(.nav-link),
+html.tre-ce-sidepanel-reader #texto-conteudo.legislacao-compilada-interna p,
+html.tre-ce-sidepanel-reader #texto-conteudo.legislacao-compilada-interna li,
+html.tre-ce-sidepanel-reader #texto-conteudo.legislacao-compilada-interna a {
+  font-size: calc(14px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.45 !important;
+}
+
+html.tre-ce-sidepanel-reader .table-responsive {
+  width: 100% !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo table {
+  width: 100% !important;
+  max-width: 100% !important;
+  float: none !important;
+  height: auto !important;
+  font-size: calc(13px * var(--tre-ce-reader-font-scale, 1)) !important;
+  line-height: 1.45 !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo th,
+html.tre-ce-sidepanel-reader #texto-conteudo td,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive th,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive td,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive p,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive a:not(.btn):not(.nav-link),
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive span,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive strong,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive b,
+html.tre-ce-sidepanel-reader #texto-conteudo .tab-pane .table-responsive i,
+html.tre-ce-sidepanel-reader #texto-conteudo table a:not(.btn):not(.nav-link),
+html.tre-ce-sidepanel-reader #texto-conteudo table p,
+html.tre-ce-sidepanel-reader #texto-conteudo table span {
+  font-size: calc(13px * var(--tre-ce-reader-font-scale, 1)) !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo th,
+html.tre-ce-sidepanel-reader #texto-conteudo td {
+  padding: 8px 6px !important;
+  vertical-align: top !important;
+}
+
+/* Destaques da função localizar texto no painel lateral */
+html.tre-ce-sidepanel-reader mark.tre-ce-find-mark {
+  background: #fef08a !important;
+  color: #10243a !important;
+  padding: 0 1px !important;
+  border-radius: 2px !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  box-decoration-break: clone;
+}
+
+html.tre-ce-sidepanel-reader mark.tre-ce-find-mark.tre-ce-find-mark-current {
+  background: #f59e0b !important;
+  color: #10243a !important;
+  outline: 2px solid #b45309 !important;
+  outline-offset: 1px !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo img,
+html.tre-ce-sidepanel-reader #texto-conteudo svg,
+html.tre-ce-sidepanel-reader #texto-conteudo iframe,
+html.tre-ce-sidepanel-reader #texto-conteudo video {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+html.tre-ce-sidepanel-reader #texto-conteudo pre,
+html.tre-ce-sidepanel-reader #texto-conteudo code {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+}
+
+/* ==================== Modo Escuro (acessibilidade visual) ==================== */
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark body,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark main#master_main,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #column-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #portal-column-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo {
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #content > h2,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-titulo h1,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo h1,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo h2,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo h3,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo h4,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo strong,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo b {
+  color: #f8fafc !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-topo {
+  border-bottom-color: #334155 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-ementa {
+  background: #1e293b !important;
+  border-left-color: #60a5fa !important;
+  color: #dbeafe !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-ementa p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo blockquote,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo li {
+  background-color: transparent !important;
+  color: #e2e8f0 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo s,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo del,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo strike {
+  color: #94a3b8 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo a,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo a {
+  color: #7dd3fc !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo a:hover,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-corpo a:hover {
+  color: #bae6fd !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-referencia,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-referencia p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-referencia span {
+  border-top-color: #334155 !important;
+  color: #94a3b8 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-vide {
+  background: #1e293b !important;
+  border-left-color: #60a5fa !important;
+  color: #cbd5e1 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-vide span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-vide strong,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .leg-compilada-vide div {
+  background-color: transparent !important;
+  color: #cbd5e1 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo.leg-compilada .panel-table a.btn {
+  background: #1e293b !important;
+  border-color: #475569 !important;
+  color: #dbeafe !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo.leg-compilada .panel-table a.btn:hover {
+  background: #2563eb !important;
+  border-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark mark.tre-ce-find-mark {
+  background: #854d0e !important;
+  color: #fef9c3 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark mark.tre-ce-find-mark.tre-ce-find-mark-current {
+  background: #facc15 !important;
+  color: #0f172a !important;
+  outline: 2px solid #fde047 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo.leg-compilada-ato .btn-group .btn {
+  background: #1e293b !important;
+  border: 1px solid #60a5fa !important;
+  color: #dbeafe !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo.leg-compilada-ato .btn-group .btn.active,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo.leg-compilada-ato .btn-group .btn:hover {
+  background: #2563eb !important;
+  border-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo table,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo tbody,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo tr {
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo thead th,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo th {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo td {
+  background: transparent !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark #texto-conteudo .table-striped tbody tr:nth-of-type(odd) {
+  background: #162032 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .nav-tabs,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .tab-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .card,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .card-header,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .card-body,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .accordion-item,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .accordion-button {
+  background: #162032 !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .nav-tabs .nav-link {
+  color: #cbd5e1 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .nav-tabs .nav-link.active {
+  color: #ffffff !important;
+  background: #1e293b !important;
+  border-color: #334155 #334155 #1e293b !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark input,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark select,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark textarea {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .alert,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .callout {
+  background: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-color: #475569 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .tre-ce-reading-guide {
+  background: rgba(147, 197, 253, 0.14) !important;
+  border-top-color: rgba(147, 197, 253, 0.5) !important;
+  border-bottom-color: rgba(147, 197, 253, 0.5) !important;
+}
+
+/* ==================== Modo Sépia (conforto ocular) ==================== */
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia body,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia main#master_main,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #column-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #portal-column-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #texto-conteudo {
+  background: #f6efe2 !important;
+  color: #2d2217 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #content > h2,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-titulo h1,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo h1,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo h2,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo h3,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo h4,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo strong,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo b {
+  color: #1f160d !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-topo {
+  border-bottom-color: #dfd2be !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-ementa,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-vide {
+  background: #efe5d3 !important;
+  border-left-color: #8b5e34 !important;
+  color: #3b2d1f !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-ementa p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-vide span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-vide div,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo blockquote {
+  background-color: transparent !important;
+  color: #2d2217 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #texto-conteudo a,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-corpo a {
+  color: #0b4f8a !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-referencia,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-referencia p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .leg-compilada-referencia span {
+  border-top-color: #dfd2be !important;
+  color: #5c4936 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #texto-conteudo table,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #texto-conteudo tr,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #texto-conteudo td {
+  background: #f6efe2 !important;
+  color: #2d2217 !important;
+  border-color: #d6c7ae !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia #texto-conteudo th {
+  background: #ebe0cc !important;
+  color: #1f160d !important;
+  border-color: #d6c7ae !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .tre-ce-reading-guide {
+  background: rgba(139, 94, 52, 0.12) !important;
+  border-top-color: rgba(139, 94, 52, 0.45) !important;
+  border-bottom-color: rgba(139, 94, 52, 0.45) !important;
+}
+
+/* ==================== Modo Alto Contraste (WCAG AAA) ==================== */
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc body,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc main#master_main,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #column-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #portal-column-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #content > h2,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-titulo h1,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo h1,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo h2,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo h3,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo h4,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo strong,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo b,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo li,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo div,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo blockquote,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo li {
+  background-color: transparent !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-topo {
+  border-bottom: 2px solid #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-ementa,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-vide {
+  background: #0d0d0d !important;
+  border: 1px solid #ffffff !important;
+  border-left: 4px solid #ffea00 !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-ementa p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-vide p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-vide span,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-vide strong,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-vide div {
+  background-color: transparent !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo a,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo a {
+  color: #ffea00 !important;
+  text-decoration: underline !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo a:hover,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-corpo a:hover {
+  background: #ffea00 !important;
+  color: #000000 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-referencia,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-referencia p,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .leg-compilada-referencia span {
+  border-top: 2px solid #ffffff !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo.leg-compilada-ato .btn-group .btn,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo.leg-compilada .panel-table a.btn {
+  background: #000000 !important;
+  border: 2px solid #ffea00 !important;
+  color: #ffea00 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo.leg-compilada-ato .btn-group .btn.active,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo.leg-compilada-ato .btn-group .btn:hover,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo.leg-compilada .panel-table a.btn:hover {
+  background: #ffea00 !important;
+  border-color: #ffea00 !important;
+  color: #000000 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo table,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo tbody,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo tr,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo td,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #texto-conteudo th,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .nav-tabs,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .tab-content,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .card,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc input,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc select {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border-color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .nav-tabs .nav-link {
+  color: #ffea00 !important;
+  background: #000000 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .nav-tabs .nav-link.active {
+  color: #000000 !important;
+  background: #ffea00 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc mark.tre-ce-find-mark {
+  background: #00ffff !important;
+  color: #000000 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc mark.tre-ce-find-mark.tre-ce-find-mark-current {
+  background: #ffea00 !important;
+  color: #000000 !important;
+  outline: 2px solid #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .tre-ce-reading-guide {
+  background: rgba(255, 234, 0, 0.16) !important;
+  border-top: 2px solid #ffea00 !important;
+  border-bottom: 2px solid #ffea00 !important;
+}
+
+/* ==================== Índice Inteligente, Citação Cirúrgica e Salto Rápido ==================== */
+
+html.tre-ce-sidepanel-reader .tre-ce-art-cite-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin-left: 6px !important;
+  padding: 0 5px !important;
+  height: 19px !important;
+  min-width: 19px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 4px !important;
+  background: #f8fafc !important;
+  color: #123456 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  vertical-align: middle !important;
+  cursor: pointer !important;
+  opacity: 0.48 !important;
+  text-decoration: none !important;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+html.tre-ce-sidepanel-reader p:hover .tre-ce-art-cite-btn,
+html.tre-ce-sidepanel-reader .tre-ce-art-cite-btn:hover,
+html.tre-ce-sidepanel-reader .tre-ce-art-cite-btn:focus-visible {
+  opacity: 1 !important;
+  background: #123456 !important;
+  border-color: #123456 !important;
+  color: #ffffff !important;
+  outline: none !important;
+}
+
+html.tre-ce-sidepanel-reader .tre-ce-jump-flash {
+  background: #fef9c3 !important;
+  border-radius: 5px !important;
+  box-shadow: 0 0 0 3px #fde047 !important;
+  transition: background-color 0.35s ease, box-shadow 0.35s ease !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar {
+  position: fixed !important;
+  left: 10px !important;
+  right: 10px !important;
+  bottom: 10px !important;
+  z-index: 2147483100 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 7px 9px !important;
+  border: 1px solid #123456 !important;
+  border-radius: 8px !important;
+  background: #10243a !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(16, 36, 58, 0.28) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar .tre-ce-device-bar-label {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-size: 11.5px !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar .tre-ce-device-bar-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex-shrink: 0 !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar .tre-ce-device-bar-btn {
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  border-radius: 5px !important;
+  padding: 4px 8px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar .tre-ce-device-bar-insert {
+  background: #38bdf8 !important;
+  border-color: #38bdf8 !important;
+  color: #082f49 !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar .tre-ce-device-bar-btn:hover {
+  filter: brightness(1.08) !important;
+}
+
+html.tre-ce-sidepanel-reader #tre-ce-device-bar .tre-ce-device-bar-close {
+  border: none !important;
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  padding: 2px 4px !important;
+  cursor: pointer !important;
+}
+
+/* ==================== Raio-X Normativo: Destaque Visual de Histórico ==================== */
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-revoked {
+  background: #fef2f2 !important;
+  border-left: 3px solid #dc2626 !important;
+  padding: 4px 8px !important;
+  border-radius: 0 5px 5px 0 !important;
+  opacity: 0.88 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo s.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo del.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo strike.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo span.tre-ce-hist-revoked {
+  background: #fee2e2 !important;
+  color: #991b1b !important;
+  padding: 0 2px !important;
+  border-radius: 3px !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-altered,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-altered {
+  background: #fffbeb !important;
+  border-left: 3px solid #d97706 !important;
+  padding: 4px 8px !important;
+  border-radius: 0 5px 5px 0 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-included,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-included {
+  background: #ecfdf5 !important;
+  border-left: 3px solid #059669 !important;
+  padding: 4px 8px !important;
+  border-radius: 0 5px 5px 0 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-history-on .tre-ce-hist-vide {
+  background: #eff6ff !important;
+  border-left: 3px solid #0284c7 !important;
+  padding: 5px 8px !important;
+  border-radius: 0 5px 5px 0 !important;
+}
+
+/* Adaptação de Citação, Salto e Histórico ao Modo Escuro */
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .tre-ce-art-cite-btn {
+  background: #1e293b !important;
+  border-color: #475569 !important;
+  color: #93c5fd !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark p:hover .tre-ce-art-cite-btn,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .tre-ce-art-cite-btn:hover {
+  background: #3b82f6 !important;
+  border-color: #60a5fa !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark .tre-ce-jump-flash {
+  background: #422006 !important;
+  box-shadow: 0 0 0 3px #eab308 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-revoked {
+  background: rgba(153, 27, 27, 0.24) !important;
+  border-left-color: #f87171 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo s.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo del.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo strike.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo span.tre-ce-hist-revoked {
+  background: rgba(220, 38, 38, 0.28) !important;
+  color: #fecaca !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-altered,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-altered {
+  background: rgba(180, 83, 9, 0.24) !important;
+  border-left-color: #fbbf24 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-included,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-included {
+  background: rgba(6, 95, 70, 0.26) !important;
+  border-left-color: #34d399 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-dark.tre-ce-sidepanel-history-on .tre-ce-hist-vide {
+  background: rgba(3, 105, 161, 0.26) !important;
+  border-left-color: #38bdf8 !important;
+}
+
+/* Adaptação ao Modo Sépia */
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .tre-ce-art-cite-btn {
+  background: #efe5d3 !important;
+  border-color: #c8b59a !important;
+  color: #7c4a1d !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia .tre-ce-jump-flash {
+  background: #fde68a !important;
+  box-shadow: 0 0 0 3px #d97706 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-revoked {
+  background: #f5e1dd !important;
+  border-left-color: #b91c1c !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-altered,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-altered {
+  background: #f7ead0 !important;
+  border-left-color: #b45309 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-included,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-included {
+  background: #e4efe2 !important;
+  border-left-color: #15803d !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-sepia.tre-ce-sidepanel-history-on .tre-ce-hist-vide {
+  background: #e4ebf2 !important;
+  border-left-color: #1d4ed8 !important;
+}
+
+/* Adaptação ao Modo Alto Contraste (WCAG AAA) */
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .tre-ce-art-cite-btn {
+  background: #000000 !important;
+  border: 1px solid #ffea00 !important;
+  color: #ffea00 !important;
+  opacity: 0.9 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .tre-ce-art-cite-btn:hover {
+  background: #ffea00 !important;
+  color: #000000 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc .tre-ce-jump-flash {
+  background: #1a1a00 !important;
+  box-shadow: 0 0 0 3px #ffea00 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #tre-ce-device-bar {
+  background: #000000 !important;
+  border: 2px solid #ffea00 !important;
+  color: #ffffff !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc #tre-ce-device-bar .tre-ce-device-bar-insert {
+  background: #ffea00 !important;
+  border-color: #ffea00 !important;
+  color: #000000 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-revoked,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-revoked {
+  background: #1a0000 !important;
+  border-left: 4px dashed #ff6b6b !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-altered,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-altered {
+  background: #1a1500 !important;
+  border-left: 4px solid #ffea00 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .leg-compilada-corpo p.tre-ce-hist-included,
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .leg-compilada-corpo li.tre-ce-hist-included {
+  background: #001a0d !important;
+  border-left: 4px solid #00ff88 !important;
+}
+
+html.tre-ce-sidepanel-reader.tre-ce-sidepanel-hc.tre-ce-sidepanel-history-on .tre-ce-hist-vide {
+  background: #00161a !important;
+  border-left: 4px solid #00ffff !important;
+}

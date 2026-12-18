@@ -12,12 +12,26 @@ import {
 } from "./api.js";
 import { isCacheFresh, readCache, writeCache } from "./cache.js";
 import { copyNormLink } from "./clipboard.js";
-import { getSelectedTextFromActiveTab, insertLinkIntoActiveTab } from "./inserter.js";
 import {
+  hydrateFavorites,
+  isFavoritesStorageChange,
+  isNormFavorite,
+  readFavorites,
+  toggleFavorite,
+} from "./favorites.js";
+import {
+  getActiveTabInsertionStatus,
+  getSelectedTextFromActiveTab,
+  insertLinkIntoActiveTab,
+} from "./inserter.js";
+import {
+  LEGISLACAO_COMPILADA_HOME_URL,
   ORIGINS,
   ORIGIN_META,
+  buildAdmEditUrl,
   extractYearsFromQuery,
   formatSyncDate,
+  isAllowedLegislacaoUrl,
   normalizeNumeroAbbreviation,
   sanitizeHttpsUrl,
   searchNorms,
@@ -26,15 +40,17 @@ import {
 const MAX_RENDERED_ITEMS = 80;
 const EMENTA_EXPAND_THRESHOLD = 145;
 const GITHUB_REPO_URL = "https://github.com/luthiano/tre-ce-legislacao-compilada-linker";
-const OPEN_DATA_DOCS_URL = "https://apps.tre-ce.jus.br/tre/api/get-docs/docs#/";
 
 const urlParams = new URLSearchParams(window.location.search);
-const isSeiWindowMode = urlParams.get("mode") === "sei";
+const windowMode = urlParams.get("mode") || "";
+const isSeiWindowMode = windowMode === "sei";
+const isFloatingWindowMode = isSeiWindowMode || windowMode === "panel";
 const parsedTabId = Number.parseInt(urlParams.get("tabId") || "", 10);
 const targetTabId = Number.isFinite(parsedTabId) ? parsedTabId : null;
 
 const state = {
   allItems: [],
+  favorites: [],
   availableYearsByGroup: { portarias: [], resolucoes: [], provimentos: [] },
   loadedYearsByGroup: { portarias: [], resolucoes: [], provimentos: [] },
   updatedAt: null,
@@ -46,14 +62,20 @@ const state = {
   progressText: "",
   bannerMessage: "",
   errorMessage: "",
+  insertionBlocked: false,
+  blockedHost: "",
+  sidePanelWindowId: null,
 };
 
 const els = {
   syncStatus: document.getElementById("sync-status"),
+  sidepanelBtn: document.getElementById("sidepanel-btn"),
   refreshBtn: document.getElementById("refresh-btn"),
   searchInput: document.getElementById("search-input"),
   clearSearchBtn: document.getElementById("clear-search-btn"),
   chips: Array.from(document.querySelectorAll(".chip[data-origin]")),
+  blockedBanner: document.getElementById("blocked-banner"),
+  blockedBannerText: document.getElementById("blocked-banner-text"),
   cacheBanner: document.getElementById("cache-banner"),
   cacheBannerText: document.getElementById("cache-banner-text"),
   resultsMeta: document.getElementById("results-meta"),
@@ -62,11 +84,11 @@ const els = {
   errorDetail: document.getElementById("error-detail"),
   retryBtn: document.getElementById("retry-btn"),
   stateEmpty: document.getElementById("state-empty"),
+  emptyTitle: document.getElementById("empty-title"),
   emptyDetail: document.getElementById("empty-detail"),
   resultsList: document.getElementById("results-list"),
   toast: document.getElementById("toast"),
   githubRepoLink: document.getElementById("github-repo-link"),
-  openDataLink: document.getElementById("open-data-link"),
 };
 
 let toastTimer = null;
@@ -98,7 +120,22 @@ function setBanner(message) {
   }
 }
 
+function updateBlockedBanner() {
+  if (!els.blockedBanner || !els.blockedBannerText) return;
+  if (state.insertionBlocked) {
+    const hostLabel = state.blockedHost || "adm.justicaeleitoral.jus.br";
+    els.blockedBannerText.textContent = `Inserção direta desativada em ${hostLabel}. Você ainda pode copiar links ou consultar no painel lateral.`;
+    els.blockedBanner.hidden = false;
+  } else {
+    els.blockedBannerText.textContent = "";
+    els.blockedBanner.hidden = true;
+  }
+}
+
 function getRelevantGroupsForOrigin(origin) {
+  if (origin === ORIGINS.FAVORITAS) {
+    return [];
+  }
   if (origin === ORIGINS.ALL) {
     return [YEAR_GROUPS.PORTARIAS, YEAR_GROUPS.RESOLUCOES, YEAR_GROUPS.PROVIMENTOS];
   }
@@ -159,6 +196,7 @@ function updateSyncStatus() {
 function updateChipCounts() {
   const counts = {
     [ORIGINS.ALL]: state.allItems.length,
+    [ORIGINS.FAVORITAS]: state.favorites.length,
     [ORIGINS.TRE_CE]: 0,
     [ORIGINS.CRE]: 0,
     [ORIGINS.CONJUNTAS]: 0,
@@ -180,7 +218,11 @@ function updateChipCounts() {
 
     const badge = chip.querySelector(".chip-count");
     if (badge) {
-      badge.textContent = state.allItems.length > 0 ? `(${counts[origin] ?? 0})` : "";
+      if (origin === ORIGINS.FAVORITAS) {
+        badge.textContent = `(${counts[ORIGINS.FAVORITAS]})`;
+      } else {
+        badge.textContent = state.allItems.length > 0 ? `(${counts[origin] ?? 0})` : "";
+      }
     }
   }
 }
@@ -203,6 +245,24 @@ function createExternalIconSvg() {
   return svg;
 }
 
+function createSidePanelIconSvg() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("aria-hidden", "true");
+
+  const path = document.createElementNS(svgNS, "path");
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute(
+    "d",
+    "M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm2 0v14h7V5H6zm9 0v14h3V5h-3z"
+  );
+  svg.appendChild(path);
+  return svg;
+}
+
 function openExternalUrl(rawUrl) {
   const safeUrl = sanitizeHttpsUrl(rawUrl);
   if (!safeUrl) {
@@ -213,6 +273,68 @@ function openExternalUrl(rawUrl) {
     chrome.tabs.create({ url: safeUrl });
   } else {
     window.open(safeUrl, "_blank", "noopener,noreferrer");
+  }
+}
+
+/**
+ * Abre o painel lateral preservando o gesto do usuário de forma síncrona (requisito MV3).
+ */
+function openInSidePanel(rawUrl = LEGISLACAO_COMPILADA_HOME_URL, rawTitle = "Legislação Compilada do TRE-CE") {
+  if (rawUrl && !isAllowedLegislacaoUrl(rawUrl)) {
+    openExternalUrl(rawUrl);
+    return;
+  }
+  const targetUrl = isAllowedLegislacaoUrl(rawUrl) ? rawUrl : LEGISLACAO_COMPILADA_HOME_URL;
+
+  try {
+    chrome.runtime?.sendMessage(
+      {
+        type: "SIDEPANEL_SET_TARGET",
+        url: targetUrl,
+        title: rawTitle || "Legislação Compilada do TRE-CE",
+      },
+      () => {
+        void chrome.runtime?.lastError;
+      }
+    );
+  } catch {
+    // ignora
+  }
+
+  if (
+    typeof chrome !== "undefined" &&
+    chrome.sidePanel &&
+    typeof chrome.sidePanel.open === "function" &&
+    typeof state.sidePanelWindowId === "number"
+  ) {
+    chrome.sidePanel
+      .open({ windowId: state.sidePanelWindowId })
+      .then(() => {
+        if (!isSeiWindowMode) {
+          window.close();
+        }
+      })
+      .catch(() => {
+        showToast("Não foi possível abrir o painel lateral. Abrindo em nova aba.", "warn");
+        openExternalUrl(targetUrl);
+      });
+    return;
+  }
+
+  showToast("Painel lateral indisponível neste navegador. Abrindo em nova aba.", "warn");
+  openExternalUrl(targetUrl);
+}
+
+async function handleToggleFavorite(item) {
+  const normalizedItem = { ...item, rotulo: normalizeNumeroAbbreviation(item.rotulo) };
+  const result = await toggleFavorite(state.favorites, normalizedItem);
+  state.favorites = result.items;
+  render();
+
+  if (result.added) {
+    showToast("Adicionada às normas favoritas ★", "success");
+  } else {
+    showToast("Removida das normas favoritas.");
   }
 }
 
@@ -227,14 +349,27 @@ async function handleCopy(item) {
 }
 
 async function handleInsert(item) {
+  if (state.insertionBlocked) {
+    showToast("Inserção desativada em adm.justicaeleitoral.jus.br.", "warn");
+    return;
+  }
+
   const normalizedItem = { ...item, rotulo: normalizeNumeroAbbreviation(item.rotulo) };
 
   const preCopy = await copyNormLink(normalizedItem);
   const result = await insertLinkIntoActiveTab(normalizedItem, targetTabId);
 
+  if (result.blocked) {
+    state.insertionBlocked = true;
+    updateBlockedBanner();
+    render();
+    showToast("Inserção desativada em adm.justicaeleitoral.jus.br.", "warn");
+    return;
+  }
+
   if (result.inserted) {
     showToast("Link inserido no editor ativo!", "success");
-    if (isSeiWindowMode && targetTabId !== null) {
+    if (isFloatingWindowMode && targetTabId !== null) {
       try {
         chrome.runtime.sendMessage({ type: "FOCUS_TAB", tabId: targetTabId });
       } catch {
@@ -264,9 +399,28 @@ function createNormCard(item) {
   const header = document.createElement("div");
   header.className = "card-header";
 
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "card-title-wrap";
+
+  const favActive = isNormFavorite(state.favorites, item);
+  const favBtn = document.createElement("button");
+  favBtn.type = "button";
+  favBtn.className = `btn-fav${favActive ? " is-favorite" : ""}`;
+  favBtn.textContent = favActive ? "★" : "☆";
+  favBtn.setAttribute("aria-pressed", String(favActive));
+  favBtn.setAttribute(
+    "aria-label",
+    favActive ? `Remover ${item.rotulo} das favoritas` : `Favoritar ${item.rotulo}`
+  );
+  favBtn.title = favActive ? "Remover dos favoritos" : "Salvar nos favoritos";
+  favBtn.addEventListener("click", () => handleToggleFavorite(item));
+
   const title = document.createElement("h2");
   title.className = "card-title";
   title.textContent = item.rotulo;
+
+  titleWrap.appendChild(favBtn);
+  titleWrap.appendChild(title);
 
   const badgesWrap = document.createElement("div");
   badgesWrap.className = "card-badges";
@@ -291,7 +445,7 @@ function createNormCard(item) {
   badge.textContent = meta.badgeLabel;
   badgesWrap.appendChild(badge);
 
-  header.appendChild(title);
+  header.appendChild(titleWrap);
   header.appendChild(badgesWrap);
   li.appendChild(header);
 
@@ -328,20 +482,50 @@ function createNormCard(item) {
   insertBtn.type = "button";
   insertBtn.className = "btn-secondary";
   insertBtn.textContent = "Inserir";
-  insertBtn.title = "Inserir no editor ativo (ou copiar automaticamente)";
-  insertBtn.addEventListener("click", () => handleInsert(item));
+  if (state.insertionBlocked) {
+    insertBtn.disabled = true;
+    insertBtn.setAttribute("aria-disabled", "true");
+    insertBtn.title = "Inserção desativada em adm.justicaeleitoral.jus.br";
+  } else {
+    insertBtn.title = "Inserir no editor ativo (ou copiar automaticamente)";
+    insertBtn.addEventListener("click", () => handleInsert(item));
+  }
+
+  const iconActions = document.createElement("div");
+  iconActions.className = "card-icon-actions";
+
+  if (isAllowedLegislacaoUrl(item.url)) {
+    const sideBtn = document.createElement("button");
+    sideBtn.type = "button";
+    sideBtn.className = "btn-icon";
+    sideBtn.title = "Ler inteiro teor no painel lateral";
+    sideBtn.setAttribute("aria-label", `Ler ${item.rotulo} no painel lateral`);
+    sideBtn.appendChild(createSidePanelIconSvg());
+    sideBtn.addEventListener("click", () => openInSidePanel(item.url, item.rotulo));
+    iconActions.appendChild(sideBtn);
+  }
 
   const openBtn = document.createElement("button");
   openBtn.type = "button";
   openBtn.className = "btn-icon";
-  openBtn.title = "Abrir norma oficial em nova aba";
+  openBtn.title = "Abrir em nova aba";
   openBtn.setAttribute("aria-label", `Abrir ${item.rotulo} em nova aba`);
   openBtn.appendChild(createExternalIconSvg());
-  openBtn.addEventListener("click", () => openExternalUrl(item.url));
+  openBtn.addEventListener("click", (event) => {
+    if (event.altKey) {
+      const editUrl = buildAdmEditUrl(item.url);
+      if (editUrl) {
+        openExternalUrl(editUrl);
+        return;
+      }
+    }
+    openExternalUrl(item.url);
+  });
+  iconActions.appendChild(openBtn);
 
   actions.appendChild(copyBtn);
   actions.appendChild(insertBtn);
-  actions.appendChild(openBtn);
+  actions.appendChild(iconActions);
   li.appendChild(actions);
 
   return li;
@@ -351,10 +535,15 @@ function renderResultsMeta(total, shown) {
   els.resultsMeta.replaceChildren();
 
   const textSpan = document.createElement("span");
-  textSpan.textContent =
-    total > shown
-      ? `Mostrando ${shown} de ${total} normas`
-      : `${total} ${total === 1 ? "norma encontrada" : "normas encontradas"}`;
+  if (state.origin === ORIGINS.FAVORITAS) {
+    textSpan.textContent =
+      total === 1 ? "1 norma favorita" : `${total} normas favoritas`;
+  } else {
+    textSpan.textContent =
+      total > shown
+        ? `Mostrando ${shown} de ${total} normas`
+        : `${total} ${total === 1 ? "norma encontrada" : "normas encontradas"}`;
+  }
   els.resultsMeta.appendChild(textSpan);
 
   const { plan, totalYears } = getUnloadedPlanForOrigin(state.origin);
@@ -378,15 +567,41 @@ function renderResultsMeta(total, shown) {
   }
 }
 
+function getVisibleResults() {
+  if (state.origin === ORIGINS.FAVORITAS) {
+    const hydrated = hydrateFavorites(state.favorites, state.allItems);
+    if (!state.query.trim()) {
+      return {
+        total: hydrated.length,
+        items: hydrated.slice(0, MAX_RENDERED_ITEMS),
+      };
+    }
+    return searchNorms(hydrated, {
+      query: state.query,
+      origin: ORIGINS.ALL,
+      limit: MAX_RENDERED_ITEMS,
+    });
+  }
+
+  return searchNorms(state.allItems, {
+    query: state.query,
+    origin: state.origin,
+    limit: MAX_RENDERED_ITEMS,
+  });
+}
+
 function render() {
   updateSyncStatus();
   updateChipCounts();
+  updateBlockedBanner();
 
   if (els.clearSearchBtn) {
     els.clearSearchBtn.hidden = !state.query;
   }
 
-  if (state.loading && state.allItems.length === 0) {
+  const isFavoritesTab = state.origin === ORIGINS.FAVORITAS;
+
+  if (!isFavoritesTab && state.loading && state.allItems.length === 0) {
     els.stateLoading.hidden = false;
     els.stateError.hidden = true;
     els.stateEmpty.hidden = true;
@@ -395,7 +610,7 @@ function render() {
     return;
   }
 
-  if (state.errorMessage && state.allItems.length === 0) {
+  if (!isFavoritesTab && state.errorMessage && state.allItems.length === 0) {
     els.stateLoading.hidden = true;
     els.stateError.hidden = false;
     els.errorDetail.textContent = state.errorMessage;
@@ -408,24 +623,35 @@ function render() {
   els.stateLoading.hidden = true;
   els.stateError.hidden = true;
 
-  const { total, items } = searchNorms(state.allItems, {
-    query: state.query,
-    origin: state.origin,
-    limit: MAX_RENDERED_ITEMS,
-  });
+  const { total, items } = getVisibleResults();
 
   if (total === 0) {
     els.stateEmpty.hidden = false;
-    const { totalYears } = getUnloadedPlanForOrigin(state.origin);
-    if (els.emptyDetail) {
-      els.emptyDetail.textContent =
-        totalYears > 0
-          ? "Nenhum item nos anos carregados. Digite o ano completo (ex.: 2019) ou carregue anos anteriores."
-          : "Tente outro número (ex.: 312/2026), termo da ementa ou mude o filtro.";
-    }
-    els.resultsMeta.hidden = totalYears === 0;
-    if (totalYears > 0) {
-      renderResultsMeta(0, 0);
+    if (isFavoritesTab) {
+      if (els.emptyTitle) {
+        els.emptyTitle.textContent = state.query.trim()
+          ? "Nenhuma favorita encontrada"
+          : "Nenhuma norma favorita ainda";
+      }
+      if (els.emptyDetail) {
+        els.emptyDetail.textContent = state.query.trim()
+          ? "Nenhuma norma favorita corresponde ao termo buscado."
+          : "Clique na estrela (☆) em qualquer norma para fixá-la aqui e acessar rapidamente.";
+      }
+      els.resultsMeta.hidden = true;
+    } else {
+      if (els.emptyTitle) els.emptyTitle.textContent = "Nenhuma norma encontrada";
+      const { totalYears } = getUnloadedPlanForOrigin(state.origin);
+      if (els.emptyDetail) {
+        els.emptyDetail.textContent =
+          totalYears > 0
+            ? "Nenhum item nos anos carregados. Digite o ano completo (ex.: 2019) ou carregue anos anteriores."
+            : "Tente outro número (ex.: 312/2026), termo da ementa ou mude o filtro.";
+      }
+      els.resultsMeta.hidden = totalYears === 0;
+      if (totalYears > 0) {
+        renderResultsMeta(0, 0);
+      }
     }
     els.resultsList.replaceChildren();
     return;
@@ -589,6 +815,7 @@ async function syncFromApi({ manual = false } = {}) {
 }
 
 function maybeFetchMentionedYears(query) {
+  if (state.origin === ORIGINS.FAVORITAS) return;
   const years = extractYearsFromQuery(query);
   if (years.length === 0) return;
 
@@ -607,6 +834,26 @@ function maybeFetchMentionedYears(query) {
   if (hasMissing) {
     loadAdditionalPlan(plan, { announce: false });
   }
+}
+
+async function resolveSidePanelWindowId(tabWindowId) {
+  if (typeof tabWindowId === "number") {
+    try {
+      const win = await chrome.windows.get(tabWindowId);
+      if (win && win.type === "normal") return win.id;
+    } catch {
+      // segue para última janela normal
+    }
+  }
+  try {
+    if (chrome.windows?.getLastFocused) {
+      const normalWin = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+      if (typeof normalWin?.id === "number") return normalWin.id;
+    }
+  } catch {
+    // ignora
+  }
+  return typeof tabWindowId === "number" ? tabWindowId : null;
 }
 
 function bindEvents() {
@@ -631,6 +878,10 @@ function bindEvents() {
     });
   }
 
+  els.sidepanelBtn?.addEventListener("click", () => {
+    openInSidePanel(LEGISLACAO_COMPILADA_HOME_URL, "Legislação Compilada do TRE-CE");
+  });
+
   els.refreshBtn.addEventListener("click", () => {
     syncFromApi({ manual: true });
   });
@@ -646,13 +897,6 @@ function bindEvents() {
     });
   }
 
-  if (els.openDataLink) {
-    els.openDataLink.addEventListener("click", (event) => {
-      event.preventDefault();
-      openExternalUrl(OPEN_DATA_DOCS_URL);
-    });
-  }
-
   document.addEventListener("keydown", (event) => {
     if (event.key === "/" && document.activeElement !== els.searchInput) {
       event.preventDefault();
@@ -664,16 +908,34 @@ function bindEvents() {
       render();
     }
   });
+
+  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if ((areaName === "sync" || areaName === "local") && isFavoritesStorageChange(changes)) {
+        readFavorites().then((res) => {
+          state.favorites = res.items || [];
+          render();
+        });
+      }
+    });
+  }
 }
 
 async function init() {
   bindEvents();
   els.searchInput.focus();
 
-  const [selectedText, cached] = await Promise.all([
+  const [tabStatus, selectedText, cached, favData] = await Promise.all([
+    getActiveTabInsertionStatus(targetTabId),
     getSelectedTextFromActiveTab(targetTabId),
     readCache(),
+    readFavorites(),
   ]);
+
+  state.insertionBlocked = Boolean(tabStatus.blocked);
+  state.blockedHost = tabStatus.host || "";
+  state.favorites = favData?.items || [];
+  state.sidePanelWindowId = await resolveSidePanelWindowId(tabStatus.windowId);
 
   if (selectedText && !state.query) {
     const normalizedSelection = normalizeNumeroAbbreviation(selectedText);
@@ -700,6 +962,7 @@ async function init() {
     return;
   }
 
+  render();
   await syncFromApi({ manual: false });
   if (state.query) {
     maybeFetchMentionedYears(state.query);

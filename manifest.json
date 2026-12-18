@@ -1,11 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Legislação Compilada do TRE-CE",
-  "short_name": "Legislação TRE-CE",
-  "version": "1.0.0",
-  "description": "Busque portarias, resoluções, provimentos e regulamentações do TRE-CE e insira links da Legislação Compilada com um clique.",
+  "default_locale": "pt_BR",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
+  "version": "1.1.0",
+  "description": "__MSG_extDescription__",
   "author": "Luthiano",
   "homepage_url": "https://github.com/luthiano/tre-ce-legislacao-compilada-linker",
+  "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -17,7 +19,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Legislação Compilada do TRE-CE",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "src/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -26,19 +28,31 @@
       "128": "icons/icon128.png"
     }
   },
+  "side_panel": {
+    "default_path": "src/sidepanel.html"
+  },
   "commands": {
     "_execute_action": {
       "suggested_key": {
         "default": "Alt+Shift+L"
       },
-      "description": "Abrir buscador da Legislação Compilada do TRE-CE"
+      "description": "__MSG_cmdOpenSearch__"
+    },
+    "open-legislacao-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "__MSG_cmdOpenSidePanel__"
     }
   },
   "permissions": [
     "storage",
     "activeTab",
     "scripting",
-    "clipboardWrite"
+    "clipboardWrite",
+    "sidePanel",
+    "declarativeNetRequestWithHostAccess",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://apps.tre-ce.jus.br/*",
@@ -46,11 +60,13 @@
     "https://docs.google.com/*",
     "https://*.sharepoint.com/*",
     "https://*.officeapps.live.com/*",
-    "https://*.office.com/*"
+    "https://*.office.com/*",
+    "https://*.cloud.microsoft/*"
   ],
   "content_scripts": [
     {
       "matches": ["https://*.tre-ce.jus.br/*"],
+      "exclude_matches": ["https://adm.justicaeleitoral.jus.br/*"],
       "js": ["src/sei-main-bridge.js"],
       "run_at": "document_idle",
       "all_frames": true,
@@ -59,10 +75,23 @@
     },
     {
       "matches": ["https://*.tre-ce.jus.br/*"],
+      "exclude_matches": ["https://adm.justicaeleitoral.jus.br/*"],
       "js": ["src/sei-toolbar.js"],
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true
+    },
+    {
+      "matches": [
+        "https://www.tre-ce.jus.br/legislacao/compilada",
+        "https://www.tre-ce.jus.br/legislacao/compilada/*",
+        "https://tre-ce.jus.br/legislacao/compilada",
+        "https://tre-ce.jus.br/legislacao/compilada/*"
+      ],
+      "js": ["src/sidepanel-reader.js"],
+      "css": ["src/sidepanel-reader.css"],
+      "run_at": "document_start",
+      "all_frames": true
     }
   ],
   "web_accessible_resources": [

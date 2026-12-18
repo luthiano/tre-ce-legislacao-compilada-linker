@@ -9,6 +9,12 @@
  */
 (() => {
   if (window.__TRE_CE_TOOLBAR_INITIALIZED__) return;
+
+  const host = String(window.location?.hostname || "").toLowerCase();
+  if (host === "adm.justicaeleitoral.jus.br" || host.endsWith(".adm.justicaeleitoral.jus.br")) {
+    return;
+  }
+
   window.__TRE_CE_TOOLBAR_INITIALIZED__ = true;
 
   const BUTTON_ID = "tre-ce-legislacao-toolbar-btn";
