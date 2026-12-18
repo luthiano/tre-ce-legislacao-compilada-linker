@@ -1,0 +1,30 @@
+{
+  "extName": {
+    "message": "Legislação Compilada do TRE-CE",
+    "description": "Nome completo da extensão exibido no navegador e nas lojas Chrome Web Store e Microsoft Edge Add-ons."
+  },
+  "extShortName": {
+    "message": "Legislação Compilada do TRE-CE",
+    "description": "Nome exibido no cabeçalho do painel lateral e espaços compactos do navegador."
+  },
+  "extDescription": {
+    "message": "Busque, favorite e leia normas do TRE-CE no painel lateral e insira links da Legislação Compilada com um clique.",
+    "description": "Descrição resumida da extensão para a loja e gerenciamento de complementos."
+  },
+  "actionTitle": {
+    "message": "Legislação Compilada do TRE-CE",
+    "description": "Título exibido ao passar o mouse sobre o ícone da extensão na barra de ferramentas."
+  },
+  "cmdOpenSearch": {
+    "message": "Abrir buscador da Legislação Compilada do TRE-CE",
+    "description": "Descrição do atalho principal para abrir o popup de busca."
+  },
+  "cmdOpenSidePanel": {
+    "message": "Abrir Legislação Compilada no painel lateral",
+    "description": "Descrição do atalho para abrir o painel lateral com a Legislação Compilada."
+  },
+  "ctxOpenSidePanel": {
+    "message": "Abrir Legislação Compilada no painel lateral",
+    "description": "Item do menu de contexto do ícone da extensão para abrir o painel lateral."
+  }
+}
